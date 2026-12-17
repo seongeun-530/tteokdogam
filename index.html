@@ -314,6 +314,9 @@ const PC={dark:[141.5,139.5], beige:[143,138], green:[144,141.5], ivory:[145.5,1
 const pad=n=>String(n).padStart(2,'0');
 
 /* ───────── 접시 슬롯(공통) ───────── */
+const TTS={1:[183,158],2:[202,127],3:[196,144],4:[143,128],5:[180,99],6:[184,178],7:[214,117],8:[188,146],9:[201,145],10:[183,160],11:[228,159],12:[212,165],13:[168,157],14:[182,141],15:[119,125],16:[181,155],17:[145,111],18:[177,134],19:[202,168],20:[168,170]};   // 접시 위 떡 사진 크기(로드 전에도 자리를 정확히 잡기 위함)
+/* 처음 열 때 사진이 늦게 받아지면 떡이 접시 위에서 한쪽으로 치우쳤다가 제자리로 튀는 문제 → 접시·떡 사진을 미리 받아 둠 */
+const PRE=[]; Object.keys(IMG).forEach(k=>{ if(/^(t\d\d|plate-)/.test(k)){ const im=new Image(); im.src=IMG[k]; PRE.push(im); } });
 function makeSlots(host, pos, s, labelTop){
   return pos.map((p,i)=>{
     const el=document.createElement('div'); el.className='slot'; el.style.left=p.x+'px'; el.style.top=p.y+'px';
@@ -333,7 +336,7 @@ function fillSlots(els, items){
     const [cx,cy]=PC[t.plate], [dx,dy]=t.off||[0,0], sc=el.querySelector('.sc');
     const ph=IMG['t'+pad(t.no)];
     if(ph){ const im=document.createElement('img'); im.className='tt'; im.src=ph; im.alt=t.name; im.draggable=false;
-      im.style.left=(cx+dx)+'px'; im.style.top=(cy+dy)+'px'; sc.appendChild(im); }
+      im.style.left=(cx+dx)+'px'; im.style.top=(cy+dy)+'px'; const sz=TTS[t.no]; if(sz){ im.width=sz[0]; im.height=sz[1]; } sc.appendChild(im); }
     const lb=el.querySelector('.label'); lb.textContent=t.name;
     lb.style.left=((cx-165)*el._s)+'px'; lb.style.width=(330*el._s)+'px'; lb.style.top=el._lt+'px';
   });
@@ -350,7 +353,12 @@ function setTitle(txt,x,center){ const e=$('#pgTitle'); e.textContent=txt; e.sty
 function titleFor(txt,els,n,s,tx){ setTitle(txt,tx,false); }
 function hideTitle(){ $('#pgTitle').classList.remove('on'); }
 function reveal(els, items, my, getTok){
-  els.forEach((el,i)=>{ if(items[i]) setTimeout(()=>{ if(getTok()===my) el.classList.add('show'); },60*i); });
+  // 접시와 떡 사진이 다 준비된 뒤에 함께 나타나게(최대 0.9초까지만 기다림)
+  const imgs=els.flatMap((el,i)=>items[i]?[...el.querySelectorAll('img')]:[]);
+  const ready=Promise.all(imgs.map(im=>im.complete&&im.naturalWidth?Promise.resolve():(im.decode?im.decode().catch(()=>{}):new Promise(r=>{im.onload=im.onerror=r;}))));
+  Promise.race([ready,new Promise(r=>setTimeout(r,900))]).then(()=>{
+    els.forEach((el,i)=>{ if(items[i]) setTimeout(()=>{ if(getTok()===my) el.classList.add('show'); },60*i); });
+  });
 }
 
 /* ───────── 장면 전환 ───────── */
