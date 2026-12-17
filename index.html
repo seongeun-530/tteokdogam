@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>떡 도감 — 한국의 떡, 시간과 물성을 빚다</title>
+<style>
+  :root{
+    --ink:#151211; --ink-soft:#4D3D36; --cream:#F2D8BD; --paper-ink:#3b2f2a; --btn:#7b5638;
+    --serif:'Nanum Myeongjo','Noto Serif KR','Noto Serif CJK KR',serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#6b4426}
+  body{font-family:var(--serif);font-weight:700;-webkit-font-smoothing:antialiased}
+  button{font:inherit;color:inherit}
+  #floor{position:fixed;inset:0;background:#6b4426 center/cover no-repeat}
+  #stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;background:#6b4426 center/100% 100% no-repeat}
+  #desk{position:absolute;left:445px;top:-60px;width:1350px;height:1075px;filter:drop-shadow(0 16px 22px rgba(24,11,3,.5)) drop-shadow(0 3px 4px rgba(24,11,3,.45));user-select:none;pointer-events:none}
+  #deskUI{position:absolute;inset:0;transform:translate(5px,24px);transition:opacity .45s}
+  body.sheet #deskUI{opacity:0;pointer-events:none}
+  #slots,#mapStuff,#chartView{position:absolute;inset:0;pointer-events:none;transition:opacity .4s,visibility 0s}
+  #slots{transform:translate(225px,-81px)}
+  #mapStuff{transform:translate(225px,-106px)}
+  #chartView{transform:translate(135px,-30px)}
+  #slots>*,#mapStuff>*,#chartView>*{pointer-events:auto}
+  /* 사라지는 중이거나 다른 화면의 접시는 눌리지 않게(엉뚱한 떡이 열리는 것 방지) */
+  body.map #slots>*,body.chart #slots>*,body:not(.map) #mapStuff>*,body:not(.chart) #chartView>*,body.sheet #deskUI *{pointer-events:none!important}
+  #deskUI .slot:not(.show),#deskUI .slot:not(.show) *{pointer-events:none!important}
+  #mapStuff,#chartView{opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s}
+  body.map #mapStuff,body.chart #chartView{opacity:1;visibility:visible;transition:opacity .4s,visibility 0s 0s}
+  body.map #slots,body.chart #slots{opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s}
+
+  /* ── 한지 장면 ── */
+  #paperWrap{position:absolute;inset:0;opacity:0;pointer-events:none;transform:translateY(18px) scale(.988);transform-origin:50% 50%;
+    transition:opacity .55s,transform .7s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 12px 22px rgba(25,10,0,.55)) drop-shadow(0 2px 3px rgba(25,10,0,.45))}
+  body.sheet #paperWrap{opacity:1;pointer-events:auto;transform:none}
+  #paper{position:absolute;inset:0;background:#efe6cf center/100% 100% no-repeat}
+  .view{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .45s;color:var(--paper-ink)}
+  .view.on{opacity:1;pointer-events:auto}
+
+  /* 왼쪽 대분류 (모든 장면 공통) */
+  #nav{position:absolute;left:129px;top:0;width:140px;z-index:20;transition:opacity .35s}
+  #nav.hide{opacity:0;pointer-events:none}
+  #home{position:absolute;z-index:21;display:block;padding:0;border:0;background:none;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;outline:none;transition:opacity .35s,filter .25s}
+  #home img{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;pointer-events:none}
+  #home:hover{filter:brightness(1.06) drop-shadow(0 0 6px rgba(255,244,220,.35))}
+  #home.hide{opacity:0;pointer-events:none}
+  #footer{position:absolute;left:0;right:0;bottom:22px;z-index:19;margin:0;text-align:center;font-size:13px;font-weight:500;letter-spacing:.08em;line-height:1;color:#F3ECDD;opacity:.88;text-shadow:0 1px 3px rgba(48,24,8,.45);pointer-events:none;user-select:none;-webkit-user-select:none}
+  #footer span+span{margin-left:2.4em}
+  .nav-item{position:absolute;left:0;width:140px;height:60px;margin-top:-30px;background:none;border:0;cursor:pointer;
+    font-size:31px;font-weight:800;letter-spacing:.02em;color:var(--ink-soft);transition:color .3s;opacity:.85}
+  .nav-item:hover{color:var(--ink);opacity:1}
+  .nav-item.on{color:var(--ink);opacity:1}
+  .brush{position:absolute;pointer-events:none;overflow:visible;clip-path:inset(0 100% 0 0);transition:clip-path .55s cubic-bezier(.6,.1,.2,1)}
+  .on>.brush,.brush.draw{clip-path:inset(0 0 0 0)}
+  #nav .brush{left:18px;top:54px;width:104px;height:11px}
+  #nav .brush path{fill:var(--ink)}
+
+  /* 세로 소분류: 대분류 오른쪽에 세로로 */
+  #tabs{position:absolute;left:286px;top:300px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;z-index:20;transition:opacity .3s,top .35s}
+  #tabs.swap,#tabs.closed{opacity:0;pointer-events:none}
+  body.sheet #tabs{opacity:0;pointer-events:none}
+  .tab{position:relative;background:none;border:0;cursor:pointer;font-size:19px;font-weight:700;letter-spacing:-.02em;text-align:left;
+    color:#3a2a22;opacity:.92;white-space:nowrap;line-height:48px;padding:0 2px;transition:opacity .3s,color .3s}
+  .tab:hover{opacity:1}
+  .tab.on{opacity:1;color:#1f130d;font-weight:800}
+  .tab .brush{left:0;right:0;bottom:5px;height:8px;width:100%}
+  .tab .brush path{fill:var(--ink)}
+
+  /* 접시 */
+  .slot{position:absolute;cursor:pointer;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+  .slot:hover{transform:translateY(-6px)}
+  .sc{position:absolute;left:0;top:0;width:330px;transform:scale(var(--s,1));transform-origin:0 0}
+  .plate{display:block;width:330px;height:auto;user-select:none;-webkit-user-drag:none;opacity:0;transform:scale(.94);
+    transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1)}
+  .slot.show .plate{opacity:1;transform:none}
+  .tt{position:absolute;pointer-events:none;opacity:0;transform:translate(-50%,-50%) scale(.82);
+    filter:drop-shadow(0 5px 15px rgba(0,0,0,.35));transition:opacity .4s .15s,transform .55s .15s cubic-bezier(.2,.9,.2,1)}
+  .slot.show .tt{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  .label{position:absolute;text-align:center;white-space:nowrap;opacity:0;transform:translateY(6px);transition:opacity .35s .1s,transform .35s .1s}
+  .slot.show .label{opacity:1;transform:none}
+  #deskUI .label{color:var(--cream);font-size:25px;font-weight:800;letter-spacing:.03em;text-shadow:0 1px 6px rgba(0,0,0,.35)}
+
+  .pager{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .3s}
+  .pager.on{opacity:1}
+  .pager button{position:absolute;top:844px;width:28px;height:40px;background:none;border:0;cursor:pointer;color:#ecdfc2;padding:0;pointer-events:none;
+    filter:drop-shadow(0 2px 3px rgba(18,7,0,.55)) drop-shadow(0 0 1px rgba(18,7,0,.4));transition:transform .25s,opacity .25s}
+  .pager.on button{pointer-events:auto}
+  .pager button svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  #prev{left:1027px}#next{left:1177px}
+  #mprev{left:1270px}#mnext{left:1420px}#mprev,#mnext{top:836px}
+  #prev:hover:not(:disabled),#mprev:hover:not(:disabled){transform:translateX(-6px)}
+  #next:hover:not(:disabled),#mnext:hover:not(:disabled){transform:translateX(6px)}
+  .pager button:disabled{opacity:.2;cursor:default}
+  .pager span{display:none}
+  body:not(.map) #mpager,body.map #pager,body.chart #pager{opacity:0!important}
+  body:not(.map) #mpager button,body.map #pager button,body.chart #pager button{pointer-events:none!important}
+  button:focus-visible{outline:2px solid var(--cream);outline-offset:6px;border-radius:4px}
+  .view button:focus-visible{outline-color:var(--ink-soft)}
+  #deskUI .label{}
+
+  /* 한지 질감 버튼 · 태그 */
+  .hb{background-color:#d8c49b;background-image:var(--hanji);background-size:1920px 1080px;background-blend-mode:multiply;border:0;
+    box-shadow:0 2px 0 rgba(255,250,235,.55) inset,0 3px 0 rgba(88,58,30,.35),0 8px 14px rgba(55,35,15,.28);
+    color:var(--ink-soft);transition:transform .25s,box-shadow .25s,filter .25s}
+  .hb:hover{transform:translateY(-2px);filter:brightness(1.05);box-shadow:0 2px 0 rgba(255,250,235,.55) inset,0 5px 0 rgba(88,58,30,.35),0 12px 18px rgba(55,35,15,.3)}
+  .hb:active{transform:translateY(1px);box-shadow:0 2px 0 rgba(255,250,235,.4) inset,0 1px 0 rgba(88,58,30,.35),0 3px 6px rgba(55,35,15,.25)}
+  /* ── 지역별(지도): 책상 위에 한지 지도를 올려둔 느낌 ── */
+  #mapWrap{position:absolute;left:287px;top:146px;width:621px;height:865px}
+  #mapWrap img,#mapWrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #mapImg{opacity:.8}
+  #mapLabels span.sm{font-size:15px;letter-spacing:.02em}
+  #mapLabels span.sea{color:#f1e2c2;text-shadow:0 1px 4px rgba(20,8,0,.7)}
+  #mapCv{cursor:default}
+  .pin{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#f1e4c8;border:2.5px solid #5a3a22;pointer-events:none;opacity:0;transition:opacity .3s,transform .3s,background .3s}
+  .pin.show{opacity:1}
+  .pin.on{transform:scale(1.35);background:#f6ead2;border-color:#3a2414;box-shadow:0 0 0 5px rgba(246,234,210,.3)}
+  #mapLabels{position:absolute;inset:0;pointer-events:none}
+  #mapLabels span{position:absolute;transform:translate(-50%,-50%);font-size:21px;font-weight:800;letter-spacing:.04em;color:#4a2f1c;white-space:nowrap;
+    text-shadow:0 0 5px rgba(240,228,200,.55);transition:color .35s,text-shadow .35s}
+  #mapLabels span.on{color:#f6ead2;text-shadow:0 1px 4px rgba(40,20,5,.55)}
+  #mapLabels span.dim{opacity:.75}
+  #mapLabels span[data-n=경기도]{font-size:16px}
+  #mapLabels span[data-n=제주도]{font-size:13px}
+  #pgTitle{position:absolute;top:66px;left:0;font-size:68px;line-height:1.15;font-weight:800;letter-spacing:.01em;color:#f3e6c8;text-shadow:0 3px 12px rgba(20,8,0,.6);opacity:0;transition:opacity .35s;pointer-events:none;white-space:nowrap}
+  #pgTitle.c{transform:translateX(-50%)}
+  #pgTitle.on{opacity:1}
+  #regEmpty{position:absolute;left:934px;top:476px;width:420px;text-align:center;font-size:24px;line-height:1.7;color:var(--cream);opacity:.8}
+  #mapStuff .label{font-size:22px}
+
+  /* ── 계절별 전체 보기(쌓기 그래프) ── */
+  #chartView .season{position:absolute;width:200px;margin-left:-100px;top:196px;text-align:center;background:none;border:0;cursor:pointer;color:var(--cream);font-size:34px;font-weight:800;text-shadow:0 1px 6px rgba(0,0,0,.4)}
+  #chartView .season small{display:block;font-size:19px;font-weight:700;opacity:.7;margin-top:6px}
+  #chartView .season:hover{color:#fff}
+  .cc{position:absolute;border-radius:50%;border:2px solid rgba(70,40,18,.55);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;
+    background:radial-gradient(circle at 38% 32%,#f7ecd6,#e4d0ab);box-shadow:0 5px 12px rgba(10,3,0,.45);opacity:0;transform:translateY(-26px);
+    transition:opacity .4s,transform .55s cubic-bezier(.2,.9,.25,1.1),box-shadow .25s}
+  .cc.in{opacity:1;transform:none}
+  .cc.in:hover{transform:scale(1.12);z-index:30;box-shadow:0 10px 20px rgba(10,3,0,.55)}
+  .cc img{width:80%;height:80%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(40,20,5,.3))}
+  #chartBar{position:absolute;left:470px;width:1040px;top:848px;height:12px;border-radius:6px;background:var(--cream);opacity:.55}
+  #chartCap{position:absolute;left:470px;width:1040px;top:878px;text-align:center;font-size:25px;font-weight:800;color:var(--cream);text-shadow:0 1px 6px rgba(0,0,0,.4);min-height:34px}
+
+  /* ── 상세 / 만들기 공통 ── */
+  .back{position:absolute;left:210px;top:128px;padding:0 0 4px;cursor:pointer;font-size:17px;font-weight:700;letter-spacing:.04em;color:#4D3D36;background:none;border:0;border-bottom:1px solid currentColor;border-radius:0;transition:opacity .25s}
+  .back:hover{opacity:.65}
+  /* 상세 */
+  #dLeft{position:absolute;left:210px;top:228px;width:400px}
+  #dTitle{font-size:76px;font-weight:800;line-height:1.12;color:var(--ink-soft);letter-spacing:-.01em}
+  #dAlias{font-size:18px;font-weight:700;opacity:.6;margin:4px 0 0 3px}
+  #dText{margin-top:20px;font-size:19px;line-height:1.72;font-weight:500;letter-spacing:.01em;color:#33261f;word-break:keep-all;text-wrap:pretty}
+  #dChips{display:flex;gap:20px;margin-top:14px}
+  .chip{font-size:16.5px;font-weight:700;color:var(--paper-ink);opacity:.6;letter-spacing:.02em}
+  #dBtn{display:inline-block;margin-top:30px;padding:0 0 6px;font-size:24px;font-weight:900;-webkit-text-stroke:.6px currentColor;letter-spacing:.05em;cursor:pointer;color:#2b1d12;background:none;border:0;border-bottom:2px solid currentColor;border-radius:0;transition:opacity .25s}
+  #dBtn:hover{opacity:.65}
+  #dOther{position:absolute;left:210px;bottom:134px;width:380px}
+  #dOther h3{font-size:19px;font-weight:800;color:var(--ink-soft);text-align:left;width:380px}
+  #dOther .row{display:flex;gap:16px;margin-top:8px;justify-content:flex-start;width:380px}
+  .oth{background:none;border:0;cursor:pointer;width:182px;height:186px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:transform .3s}
+  .oth:hover{transform:translateY(-5px)}
+  .oth .ph{width:170px;height:136px;display:flex;align-items:center;justify-content:center}
+  .oth img{max-width:170px;max-height:136px;filter:drop-shadow(0 5px 9px rgba(60,40,20,.28))}
+  .oth span{font-size:17px;font-weight:800;color:var(--ink-soft)}
+  /* 접시 사진(pd-*.webp)을 45도 각도로 눕힌 이미지 위에 떡을 얹음 */
+  #dPlate{position:absolute;left:546px;top:372px;width:824px;height:auto;pointer-events:none;user-select:none;-webkit-user-drag:none}
+  #hero{position:absolute;left:690px;top:200px;width:540px;height:490px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+  #hero img.leaf{z-index:0!important}
+  #hero img{position:absolute;left:50%;z-index:1;display:block;-webkit-user-drag:none;user-select:none;will-change:transform;pointer-events:none;transform-origin:50% 100%}
+  #hero.drag{cursor:grabbing}
+  body.dragging,body.dragging *{-webkit-user-select:none!important;user-select:none!important;cursor:grabbing!important}
+  body.sheet #paperWrap{-webkit-user-select:none;user-select:none}
+  #paperWrap ::selection{background:transparent}
+  #heroCap{position:absolute;left:600px;width:720px;top:846px;text-align:center;font-size:18.5px;line-height:1.6;font-weight:600;color:var(--ink-soft)}
+  #heroCap small{display:block;font-size:15px;font-weight:500;opacity:.7;margin-top:3px}
+  #dInfo{position:absolute;left:1384px;top:228px;width:326px}
+  #dInfo h3{font-size:26px;font-weight:800;color:var(--ink-soft);text-align:left;padding-bottom:5px}
+  #dInfo dl{margin-top:6px;border-top:2.5px solid rgba(77,61,54,.7)}
+  #dInfo .r{display:flex;gap:16px;padding:9px 2px;border-bottom:2.2px solid rgba(77,61,54,.45)}
+  #dInfo dt{flex:0 0 56px;font-size:15.5px;line-height:1.7;font-weight:800;color:var(--ink-soft)}
+  #dInfo dd{flex:1;font-size:16.5px;line-height:1.65;font-weight:500;color:#33261f;word-break:keep-all}
+  /* 만들기 */
+  #mTitle{position:absolute;left:210px;top:214px;font-size:58px;font-weight:800;color:var(--ink-soft);line-height:1.1}
+  #mTabs{position:absolute;left:200px;top:326px;display:flex;gap:6px}
+  .mt{position:relative;background:none;border:0;cursor:pointer;font-size:24px;font-weight:800;color:var(--ink-soft);opacity:.55;padding:5px 10px;transition:opacity .3s}
+  .mt:hover{opacity:.9}
+  .mt.on{opacity:1}
+  .mt .brush{left:6px;right:6px;bottom:-2px;height:8px;width:calc(100% - 12px)}
+  .mt .brush path{fill:var(--ink)}
+  #mName{position:absolute;left:208px;top:424px;font-size:36px;font-weight:800;letter-spacing:-.02em;color:var(--ink);opacity:1}
+  #mSteps{position:absolute;left:210px;top:496px;width:430px;list-style:none}
+  #mSteps li{display:flex;gap:10px;font-size:19.5px;line-height:1.65;font-weight:400;margin-bottom:13px;word-break:keep-all;opacity:0;transform:translateY(8px);transition:opacity .5s,transform .5s}
+  #mSteps li b{flex:0 0 26px;font-weight:800}
+  #mSteps li{cursor:pointer;padding:3px 10px;margin-left:-10px;border-radius:9px;transition:opacity .5s,transform .5s,background .25s}
+  #mSteps li:hover{background:rgba(120,92,50,.09)}
+  #mSteps li.cur{background:rgba(120,92,50,.17)}
+  #mSteps li.cur span{font-weight:800;color:var(--ink)}
+  #mSteps li.in{opacity:1;transform:none}
+  #mFrame{cursor:pointer}
+  #mProg{position:absolute;left:722px;top:222px;font-size:21px;font-weight:700;color:var(--ink-soft);opacity:.8;pointer-events:none;z-index:2}
+  #mProg b{font-size:42px;font-weight:800}
+  #mNext{z-index:3;position:absolute;right:210px;top:864px;padding:0 0 4px;font-size:18px;font-weight:800;letter-spacing:.03em;cursor:pointer;color:#2b1d12;background:none;border:0;border-bottom:1px solid currentColor;border-radius:0;transition:opacity .25s}
+  #mNext:hover{opacity:.65}
+  #mFrame{position:absolute;left:690px;top:200px;width:1020px;height:640px;background:rgba(120,92,50,.07);border:2.5px solid rgba(77,61,54,.55);display:flex;align-items:center;justify-content:center;overflow:hidden}
+  #mFrame img{filter:drop-shadow(0 22px 26px rgba(60,40,20,.28))}
+  #mCap{position:absolute;left:690px;width:700px;top:866px;text-align:left;font-size:18px;font-weight:400;opacity:.55;pointer-events:none}
+  @media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+.nav-item,#pgTitle,#dTitle,#mTitle,#mName,#dInfo h3,#dOther h3,#chartView .season,#mapLabels span,.slot .label,#mapStuff .label{font-family:var(--title,var(--serif))}
+@font-face{font-family:'Sumunjang Title';src:url(fonts/title.woff) format('woff');font-weight:100 900;font-style:normal}@font-face{font-family:'Sumunjang Body';src:url(fonts/body.woff) format('woff');font-weight:100 900;font-style:normal}:root{--serif:'Sumunjang Body','Nanum Myeongjo','AppleMyungjo','Noto Serif KR',serif;--title:'Sumunjang Title','Nanum Myeongjo','AppleMyungjo','Noto Serif KR',serif}.nav-item,#pgTitle,#dTitle,#mTitle,#mName,#dInfo h3,#dOther h3,#chartView .season,#mapLabels span,.slot .label{-webkit-text-stroke:.5px currentColor}
+</style>
+</head>
+<body>
+<div id="floor"></div>
+<main id="stage">
+  <img id="desk" alt="">
+  <div id="tabs" role="tablist" class="closed"></div>
+  <div id="deskUI">
+    <div id="pgTitle"></div>
+    <div id="slots"></div>
+    <div id="mapStuff">
+      <div id="mapWrap"><img id="mapImg" alt="조선 팔도 지도"><canvas id="mapCv" width="1256" height="1751"></canvas><div id="mapLabels"></div><div id="pins"></div></div>
+      <div id="mslots"></div>
+      <div id="regEmpty"></div>
+    </div>
+    <div id="chartView"></div>
+    <div id="pager" class="pager"><button id="prev" aria-label="이전"></button><span id="pg"></span><button id="next" aria-label="다음"></button></div>
+    <div id="mpager" class="pager"><button id="mprev" aria-label="이전"></button><span id="mpg"></span><button id="mnext" aria-label="다음"></button></div>
+  </div>
+
+  <div id="paperWrap"><div id="paper">
+    <!-- 떡 상세 -->
+    <section id="detailView" class="view">
+      <button class="back" id="dBack">도감으로 돌아가기</button>
+      <div id="dLeft">
+        <h1 id="dTitle"></h1><div id="dAlias"></div>
+        <p id="dText"></p>
+        <div id="dChips"></div>
+        <button id="dBtn">떡 만들기 체험</button>
+      </div>
+      <div id="dOther"><h3>다른 종류 보기</h3><div class="row" id="dOthRow"></div></div>
+      <img id="dPlate" alt="">
+      <div id="hero" title="누르고 끌어당겨 보세요"></div>
+      <div id="heroCap"></div>
+      <aside id="dInfo"><h3>떡 정보</h3><dl id="dDl"></dl></aside>
+    </section>
+
+    <!-- 떡 만들기 -->
+    <section id="makeView" class="view">
+      <button class="back" id="mBack">상세로 돌아가기</button>
+      <h1 id="mTitle">떡 만들기</h1>
+      <div id="mTabs"></div>
+      <div id="mName"></div>
+      <ol id="mSteps"></ol>
+      <div id="mFrame"></div>
+      <div id="mProg"></div><button id="mNext">다음 단계 ▸</button>
+      <div id="mCap">단계를 눌러 만드는 과정을 확인해 보세요</div>
+    </section>
+  </div></div>
+  <nav id="nav" aria-label="분류 기준"></nav>
+  <footer id="footer"><span>한국의 떡, 시간과 물성을 빚다</span><span>SEOULTECH UX미디어스튜디오</span><span>© 2026 박성은. All rights reserved.</span></footer>
+  <button id="home" type="button" aria-label="떡 도감 처음 화면으로" style="left:78.6px;top:49.3px;width:243.0px"><img src="img/logo/logo.png" alt="떡 도감" draggable="false"></button>
+</main>
+
+<script>
+const IMG={"floor": "img/floor.webp", "desk": "img/desk.webp", "hanji": "img/hanji.webp", "mapInlay": "img/map_clean.webp", "regionhi": "data:image/png;base64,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", "plate-dark": "img/plate-dark.webp", "pd-dark": "img/pd-dark.webp", "plate-beige": "img/plate-beige.webp", "pd-beige": "img/pd-beige.webp", "plate-green": "img/plate-green.webp", "pd-green": "img/pd-green.webp", "plate-ivory": "img/plate-ivory.webp", "pd-ivory": "img/pd-ivory.webp", "t01": "img/tteok/01.webp", "b01": "img/big/01.webp", "t02": "img/tteok/02.webp", "b02": "img/big/02.webp", "t03": "img/tteok/03.webp", "b03": "img/big/03.webp", "t04": "img/tteok/04.webp", "b04": "img/big/04.webp", "t05": "img/tteok/05.webp", "b05": "img/big/05.webp", "t06": "img/tteok/06.webp", "b06": "img/big/06.webp", "t07": "img/tteok/07.webp", "b07": "img/big/07.webp", "t08": "img/tteok/08.webp", "b08": "img/big/08.webp", "t09": "img/tteok/09.webp", "b09": "img/big/09.webp", "t10": "img/tteok/10.webp", "b10": "img/big/10.webp", "t11": "img/tteok/11.webp", "b11": "img/big/11.webp", "t12": "img/tteok/12.webp", "b12": "img/big/12.webp", "t13": "img/tteok/13.webp", "b13": "img/big/13.webp", "t14": "img/tteok/14.webp", "b14": "img/big/14.webp", "b14t": "img/big/14_tteok.webp", "b14l": "img/big/14_leaf.webp", "t15": "img/tteok/15.webp", "b15": "img/big/15.webp", "t16": "img/tteok/16.webp", "b16": "img/big/16.webp", "t17": "img/tteok/17.webp", "b17": "img/big/17.webp", "t18": "img/tteok/18.webp", "b18": "img/big/18.webp", "t19": "img/tteok/19.webp", "b19": "img/big/19.webp", "t20": "img/tteok/20.webp", "b20": "img/big/20.webp"};
+const DATA={"items": [{"no": 1, "name": "백설기", "alias": null, "method": "찌는 떡", "season": "연중", "uses": ["생애주기·잔치"], "plate": "dark", "tone": "white", "meaning": "티 없이 흰빛이 순수함과 신성함을 상징하여 아기의 백일이나 첫돌에 무병장수와 밝은 앞날을 기원하며 나누어 먹습니다.", "ingr": "멥쌀가루, 소금, 설탕", "rite": "생애주기 의례 (아기 백일 · 첫돌, 순수와 무병장수 기원)", "meta": {"method": "찌는 떡(시루)", "region": "전국", "season": "연중"}, "chips": ["전국", "잔치", "찌는 떡"], "steps": ["불린 멥쌀을 빻아 소금 간을 하고 체에 곱게 내린다.", "설탕을 가볍게 섞는다.", "젖은 면보를 깐 시루에 평평하게 안친다.", "김이 오른 찜통에서 20~30분간 쪄낸다.", "완성"]}, {"no": 2, "name": "팥시루떡", "alias": null, "method": "찌는 떡", "season": "겨울", "uses": ["명절·세시풍속", "기원·향토 별미"], "plate": "beige", "tone": "color", "meaning": "붉은 팥색이 나쁜 기운과 액운을 쫓아낸다고 믿어 이사, 개업, 고사, 동짓날에 빠지지 않고 올리는 공동체 기원 떡입니다.", "ingr": "멥쌀가루, 붉은 팥고물, 소금, 설탕", "rite": "세시풍속(음력 10월 상달 · 동지) · 공동체 의례(고사 · 이사 · 개업)", "meta": {"method": "찌는 떡(시루)", "region": "전국", "season": "겨울"}, "chips": ["전국", "명절", "찌는 떡"], "steps": ["붉은 팥을 푹 삶아 물기를 빼고 으깨어 소금 간을 해 팥고물을 만든다.", "팥고물과 설탕을 섞은 멥쌀가루를 준비한다.", "시루 바닥부터 팥고물과 멥쌀가루를 번갈아 켜켜이 안친다.", "김을 올려 쪄낸다.", "완성"]}, {"no": 3, "name": "무지개떡", "alias": null, "method": "찌는 떡", "season": "연중", "uses": ["생애주기·잔치"], "plate": "ivory", "tone": "color", "meaning": "오색의 화려한 층이 경사스러움과 복을 상징하여 궁중과 반가의 잔칫상, 돌상, 회갑연에서 시각적 중심을 잡는 고급 떡입니다.", "ingr": "멥쌀가루, 천연 색소(치자물·쑥가루·백년초·오미자물 등), 설탕, 소금", "rite": "생애주기 · 잔치 의례 (돌잔치 · 회갑 · 혼례 잔칫상)", "meta": {"method": "찌는 떡(시루)", "region": "전국(궁중·반가)", "season": "연중"}, "chips": ["전국", "잔치", "찌는 떡"], "steps": ["멥쌀가루를 여러 그릇에 나눈다.", "천연 재료로 파스텔 빛깔의 색을 들인다.", "시루에 색깔별로 층을 겹겹이 쌓아 올린다.", "한 번에 쪄낸다.", "완성"]}, {"no": 4, "name": "증편", "alias": "기주떡", "method": "찌는 떡", "season": "여름", "uses": ["명절·세시풍속"], "plate": "dark", "tone": "white", "off": [0.5, -10.5], "meaning": "막걸리의 효모로 발효시켜 시큼하면서도 달콤한 풍미가 나며, 무더운 여름철에도 쉽게 상하지 않아 단오와 백중 무렵 즐겨 먹던 여름 대표 절식입니다.", "ingr": "멥쌀가루, 막걸리(탁주), 설탕, 고명(대추·석이버섯·흑임자)", "rite": "명절 · 세시풍속 (단오~백중 여름 대표 절식 · 제례)", "meta": {"method": "찌는 떡(발효)", "region": "전국(충청·남부)", "season": "여름"}, "chips": ["전국", "명절", "찌는 떡"], "steps": ["멥쌀가루에 막걸리와 따뜻한 물, 설탕을 넣고 묽게 반죽한다.", "따뜻한 곳에서 1·2차 발효시켜 기공을 만든다.", "틀에 부어 고명을 얹는다.", "쪄낸다.", "완성"]}, {"no": 5, "name": "구름떡", "alias": null, "method": "찌는 떡", "season": "연중", "uses": ["생애주기·잔치"], "plate": "beige", "tone": "color", "meaning": "썰어 놓은 단면이 마치 흰 구름과 검은 구름이 어우러진 하늘처럼 보인다고 하여 이름 붙었으며, 서울 궁중과 반가의 잔칫상·이바지 다과상에 오르던 격식 높은 떡입니다.", "ingr": "찹쌀가루, 밤·대추·잣·호두, 고물(볶은 흑임자가루·콩고물), 설탕", "rite": "생애주기 · 잔치 의례 (궁중·반가 잔치 · 혼례 이바지 다과상)", "meta": {"method": "찌는 떡(혼합)", "region": "서울(궁중·반가)", "season": "연중"}, "chips": ["서울", "잔치", "찌는 떡"], "steps": ["찹쌀가루에 손질한 견과류와 대추를 섞는다.", "시루에 안쳐 찐다.", "겉면에 흑임자가루나 콩고물을 듬뿍 묻혀 모양을 잡아 굳힌다.", "썰어낸다.", "완성"]}, {"no": 6, "name": "인절미", "alias": null, "method": "치는 떡", "season": "가을", "uses": ["생애주기·잔치"], "plate": "green", "tone": "white", "meaning": "찰지고 끈끈하게 달라붙는 성질 때문에 신랑·신부의 금슬이 떨어지지 않고 오래 이어지기를 바라는 혼례·이바지 상의 필수 떡입니다.", "ingr": "찹쌀, 소금, 볶은 콩고물(또는 거피팥고물·흑임자고물)", "rite": "생애주기 · 잔치 의례 (혼례 이바지 · 잔치, 부부 금슬 기원)", "meta": {"method": "치는 떡(도병)", "region": "전국(충청·공주)", "season": "가을"}, "chips": ["전국", "잔치", "치는 떡"], "steps": ["불린 찹쌀을 시루에 찐다.", "절구나 떡메로 쌀알이 보이지 않고 매끈한 찰기가 생길 때까지 오래 치댄다.", "먹기 좋은 크기로 썬다.", "볶은 콩고물을 골고루 묻힌다.", "완성"]}, {"no": 7, "name": "절편", "alias": null, "method": "치는 떡", "season": "연중", "uses": ["명절·세시풍속", "다과·K-디저트"], "plate": "dark", "tone": "white", "meaning": "소를 넣지 않아 담백하고 쫄깃하며, 떡살 문양에 복(福)·수(壽)나 꽃무늬를 새겨 명절과 제례상, 일상 다과로 두루 사랑받는 한국 대표 떡입니다.", "ingr": "멥쌀가루(또는 삶은 쑥), 소금, 참기름", "rite": "명절 · 제례 · 일상 다과 (단오 · 명절 · 제례 · 일상 간식)", "meta": {"method": "치는 떡(도병)", "region": "전국", "season": "연중"}, "chips": ["전국", "명절", "치는 떡"], "steps": ["불린 멥쌀을 빻아 소금 간을 하고 시루에 찐다.", "절구나 떡메로 쫄깃하게 치댄다.", "길게 늘이고 떡살로 무늬를 찍는다.", "한입 크기로 썰어 참기름을 바른다.", "완성"]}, {"no": 8, "name": "가래떡", "alias": null, "method": "치는 떡", "season": "겨울", "uses": ["명절·세시풍속"], "plate": "green", "tone": "white", "off": [5.5, 0], "meaning": "가늘고 길게 뽑아낸 모양처럼 수명이 길게 이어지기를 바라는 무병장수의 뜻과, 엽전 모양으로 썰어 떡국을 끓여 먹으며 새해 재물운을 기원하는 의미가 담겨 있습니다.", "ingr": "멥쌀가루, 소금", "rite": "명절 · 세시풍속 (설날 떡국 · 무병장수와 재물 기원)", "meta": {"method": "치는 떡(도병)", "region": "전국", "season": "겨울"}, "chips": ["전국", "명절", "치는 떡"], "steps": ["불린 멥쌀을 빻아 소금 간을 하고 시루에 쪄낸다.", "안반 위에서 치댄다.", "둥글고 길쭉한 원통 모양으로 가늘고 길게 늘인다.", "식힌다.", "완성"]}, {"no": 9, "name": "개피떡", "alias": "바람떡", "method": "치는 떡", "season": "봄", "uses": ["명절·세시풍속", "다과·K-디저트"], "plate": "ivory", "tone": "color", "meaning": "반죽 속에 바람이 들어간 것처럼 봉긋하게 부풀어 ‘바람떡’이라고도 불리며, 화사한 색감과 한입 크기 덕분에 봄나들이 간식과 잔치·이바지 상에 자주 오릅니다.", "ingr": "멥쌀가루, 팥소(거피팥 또는 붉은팥), 천연 색소(쑥·치자 등), 참기름", "rite": "세시풍속(삼짇날) · 일상 다과 (봄나들이 · 잔치 · 이바지 간식)", "meta": {"method": "치는 떡(반달)", "region": "전국", "season": "봄"}, "chips": ["전국", "명절", "치는 떡"], "steps": ["멥쌀가루를 쪄서 치댄 반죽에 천연 색소를 들인다.", "얇게 밀어 편다.", "팥소를 넣고 공기를 가두어 반달 모양으로 접는다.", "컵이나 떡살로 가장자리를 찍어낸다.", "완성"]}, {"no": 10, "name": "수리취떡", "alias": "차륜병", "method": "치는 떡", "season": "여름", "uses": ["명절·세시풍속"], "plate": "beige", "tone": "color", "meaning": "단옷날 짙은 초록빛과 향긋한 취나물 향으로 더위를 이기고 액운을 막기 위해 먹던 절식으로, 수레바퀴 문양을 찍어 ‘차륜병(車輪餠)’이라고도 부릅니다.", "ingr": "멥쌀가루, 수리취 나물, 소금, 참기름", "rite": "명절 · 세시풍속 (단오 대표 절식 · 액운 방지)", "meta": {"method": "치는 떡(절편)", "region": "전국(강원·충북)", "season": "여름"}, "chips": ["강원도", "명절", "치는 떡"], "steps": ["삶아 물기를 짠 수리취 나물을 멥쌀가루와 섞어 시루에 찐다.", "절구에 곱게 찧어 둥글납작하게 빚는다.", "수레바퀴 모양 떡살로 무늬를 찍는다.", "참기름을 발라낸다.", "완성"]}, {"no": 11, "name": "고치떡", "alias": null, "method": "치는 떡", "season": "봄", "uses": ["명절·세시풍속"], "plate": "ivory", "tone": "color", "meaning": "예로부터 전라남도 지방에서 정월 첫 토끼날(상묘일)이나 초봄에 누에고치 모양으로 떡을 빚어 먹으며 한 해 누에치기 풍년과 집안의 번창을 기원하던 세시풍속 떡입니다.", "ingr": "멥쌀가루, 천연 색소(치자·쑥·백년초 등), 소금, 참기름", "rite": "세시풍속 · 기원 의례 (정월 상묘일 · 초봄 양잠 풍년과 자손 번창 기원)", "meta": {"method": "치는 떡(모양)", "region": "전라도(전남 향토)", "season": "봄"}, "chips": ["전라도", "명절", "치는 떡"], "steps": ["멥쌀가루에 천연 색소를 들여 시루에 찐다.", "절구에 곱게 치대어 길게 늘인다.", "누에고치 크기로 손으로 떼어 통통하게 빚는다.", "참기름을 발라 윤기를 낸다.", "완성"]}, {"no": 12, "name": "송편", "alias": null, "method": "빚는 떡", "season": "가을", "uses": ["명절·세시풍속"], "plate": "ivory", "tone": "color", "meaning": "햇곡식과 햇과일로 조상에게 감사드리는 추석의 상징적인 떡으로, 보름달에서 반달로 차오르는 모양처럼 앞으로 더욱 발전하기를 바라는 마음이 담겨 있습니다.", "ingr": "멥쌀가루, 소(볶은 깨·설탕·콩·밤·팥), 솔잎, 참기름", "rite": "명절 · 세시풍속 (추석 한가위 대표 명절 · 조상 차례상)", "meta": {"method": "빚는 떡", "region": "전국(팔도 변형)", "season": "가을"}, "chips": ["전국", "명절", "빚는 떡"], "steps": ["멥쌀가루를 끓는 물로 익반죽한다.", "속재료를 넣고 반달 모양으로 빚는다.", "시루에 솔잎을 깔고 송편을 켜켜이 얹는다.", "김에 쪄내고 참기름을 발라준다.", "완성"]}, {"no": 13, "name": "꽃산병", "alias": null, "method": "빚는 떡", "season": "연중", "uses": ["생애주기·잔치"], "plate": "ivory", "tone": "color", "meaning": "충청도 지방의 혼례나 돌상, 큰 잔칫상을 화려하게 장식하기 위해 빚던 격식 떡으로, 정교한 수공예적 아름다움이 돋보입니다.", "ingr": "멥쌀가루, 팥소, 천연 색소 반죽(꽃 장식), 소금, 참기름", "rite": "생애주기 · 잔치 의례 (충청도 혼례 · 돌상 · 큰 잔칫상 장식 떡)", "meta": {"method": "빚는 떡", "region": "충청도(향토)", "season": "연중"}, "chips": ["충청도", "잔치", "빚는 떡"], "steps": ["멥쌀가루를 쪄서 치댄 반죽에 팥소를 넣어 둥글납작하게 빚는다.", "천연 색을 들인 작은 반죽으로 꽃잎을 빚어 얹는다.", "떡살로 섬세한 문양을 찍어낸다.", "완성"]}, {"no": 14, "name": "망개떡", "alias": null, "method": "빚는 떡", "season": "여름", "uses": ["기원·향토 별미"], "plate": "beige", "tone": "color", "meaning": "천연 방부 효과가 있는 망개잎이 떡이 쉽게 상하거나 마르는 것을 막아주고 은은한 풀 내음을 입혀 주어, 경남 의령 지방의 대표 향토 떡으로 자리 잡았습니다.", "ingr": "멥쌀가루(또는 찹쌀 혼합), 팥소, 소금물에 삭힌 망개잎(청미래덩굴 잎)", "rite": "향토 별미 · 일상 다과 (경남 의령 향토 특산 · 여름철 장터 간식)", "meta": {"method": "빚는 떡", "region": "경상도(경남 의령 향토)", "season": "여름"}, "chips": ["경상도", "향토", "빚는 떡"], "steps": ["쪄서 치댄 쌀 반죽에 달콤한 팥소를 넣어 둥글납작하게 빚는다.", "소금물에 삭힌 망개잎 두 장으로 위아래를 감싼다.", "한 번 더 쪄낸다.", "완성"]}, {"no": 15, "name": "과일찹쌀떡", "alias": null, "method": "빚는 떡", "season": "봄", "uses": ["다과·K-디저트"], "plate": "green", "tone": "white", "off": [4.5, -8], "meaning": "전통 찹쌀떡에 제철 생과일의 상큼한 과즙을 결합해 젊은 세대와 선물 시장에서 큰 인기를 얻고 있는 대표 현대 K-디저트입니다.", "ingr": "찹쌀가루, 설탕, 팥앙금(또는 백앙금), 생과일(딸기·귤·샤인머스캣 등)", "rite": "현대 트렌드 · K-디저트 (디저트 카페 인기 메뉴 · 선물용)", "meta": {"method": "빚는/싸는 떡(퓨전)", "region": "전국(현대 트렌드)", "season": "봄 (생딸기 시즌 대표)"}, "chips": ["전국", "다과", "빚는 떡"], "steps": ["찹쌀가루에 물과 설탕을 섞어 찌거나 익반죽해 치대어 얇은 떡피를 만든다.", "앙금으로 감싼 신선한 생과일을 올린다.", "동글게 감싸 빚는다.", "완성"]}, {"no": 16, "name": "화전", "alias": null, "method": "지지는 떡", "season": "봄", "uses": ["명절·세시풍속"], "plate": "ivory", "tone": "color", "meaning": "봄 삼짇날과 가을 중양절에 산천으로 나가 제철 꽃을 따서 떡을 지져 먹던 ‘화전놀이’ 풍류에서 유래한 서정적인 계절 떡입니다.", "ingr": "찹쌀가루, 계절 꽃잎(진달래·국화 등), 꿀(또는 조청), 식용유", "rite": "명절 · 세시풍속 (봄 삼짇날 · 가을 중양절 화전놀이 계절 풍류)", "meta": {"method": "지지는 떡", "region": "전국", "season": "봄"}, "chips": ["전국", "명절", "지지는 떡"], "steps": ["찹쌀가루를 끓는 물로 익반죽해 둥글납작하게 빚는다.", "기름 두른 팬에 약불로 지져낸다.", "뒤집은 면에 꽃잎을 얹어 눌러 익힌다.", "꿀이나 설탕을 바른다.", "완성"]}, {"no": 17, "name": "주악", "alias": "개성주악", "method": "지지는 떡", "season": "연중", "uses": ["생애주기·잔치", "다과·K-디저트"], "plate": "beige", "tone": "color", "meaning": "본래 개성 지방과 궁중의 혼례 이바지·잔칫상에 오르던 최고급 병과였으나, 최근 전통 디저트 카페 열풍과 함께 세대를 아우르는 대표 K-디저트로 재조명받고 있습니다.", "ingr": "찹쌀가루, 멥쌀가루(소량), 막걸리, 조청(집청), 고명(대추·호박씨·잣)", "rite": "생애주기 의례 · 현대 K-디저트 (전통 혼례 이바지 · 현대 카페 열풍)", "meta": {"method": "지지는 떡(약과형)", "region": "경기 개성 · 궁중", "season": "연중"}, "chips": ["개성", "잔치", "지지는 떡"], "steps": ["찹쌀가루에 막걸리와 소량의 멥쌀가루를 섞어 익반죽한다.", "밤톨 크기로 둥글납작하게 빚는다.", "기름에 노릇하게 지져낸다.", "조청에 담가 윤기를 입힌다.", "고명을 얹는다.", "완성"]}, {"no": 18, "name": "수수부꾸미", "alias": null, "method": "지지는 떡", "season": "가을", "uses": ["기원·향토 별미"], "plate": "ivory", "tone": "color", "off": [9.5, 1], "meaning": "밭작물인 수수가 많이 나는 강원도와 경상북도 산간 지방에서 추수 후 잔칫상이나 오일장 장터에서 즐겨 먹던 구수한 향토 간식입니다.", "ingr": "찰수수가루, 팥소, 설탕, 소금, 식용유", "rite": "향토 별미 · 일상 다과 (산간 지방 추수 잔치 · 오일장 장터 간식)", "meta": {"method": "지지는 떡", "region": "강원 · 경북 산간(향토)", "season": "가을"}, "chips": ["강원도", "향토", "지지는 떡"], "steps": ["찰수수가루를 끓는 물로 익반죽한다.", "기름 두른 팬에 둥글고 얇게 펴서 지진다.", "익어가면 한쪽에 달콤한 팥소를 얹는다.", "반달 모양으로 접어 앞뒤로 노릇하게 마저 지져낸다.", "완성"]}, {"no": 19, "name": "경단", "alias": "수수팥경단", "method": "삶는 떡", "season": "연중", "uses": ["생애주기·잔치"], "plate": "ivory", "tone": "color", "meaning": "붉은 수수와 붉은 팥의 이중 붉은빛이 아이에게 다가오는 나쁜 액운을 막아준다고 여겨, 아기의 백일부터 열 살이 될 때까지 매년 생일상에 올리는 통과의례 떡입니다.", "ingr": "찰수수가루(또는 찹쌀가루), 팥고물·콩고물·깨고물, 소금", "rite": "생애주기 의례 (백일부터 열 살까지 생일상 액운 막이)", "meta": {"method": "삶는 떡", "region": "전국(경상·남부)", "season": "연중"}, "chips": ["전국", "잔치", "삶는 떡"], "steps": ["찰수수가루를 끓는 물로 익반죽한다.", "밤톨 크기로 동글동글하게 빚는다.", "끓는 물에 삶아 떠오르면 건져낸다.", "볶아 빻은 팥고물이나 콩고물에 굴려 묻힌다.", "완성"]}, {"no": 20, "name": "오메기떡", "alias": null, "method": "삶는 떡", "season": "연중", "uses": ["명절·세시풍속", "기원·향토 별미"], "plate": "beige", "tone": "color", "off": [0, 7], "meaning": "논농사가 귀했던 제주도에서 밭작물인 차조(오메기)로 빚어 명절과 제사상에 올리던 고유 향토 떡으로, 오늘날 제주를 대표하는 명물 디저트가 되었습니다.", "ingr": "제주 차좁쌀가루, 찹쌀가루, 삶은 쑥, 팥소, 삶은 통팥고물", "rite": "명절 · 제례 · 향토 별미 (제주 명절 · 제사상 · 대표 향토 디저트)", "meta": {"method": "삶는 떡", "region": "제주도(향토)", "season": "연중"}, "chips": ["제주도", "명절", "삶는 떡"], "steps": ["제주 특산 차좁쌀가루와 찹쌀가루와 삶은 쑥을 가지고 끓는 물로 익반죽한다.", "팥소를 넣고 둥글납작하게 빚는다.", "끓는 물에 삶아 건져낸다.", "삶은 통팥고물을 겉에 듬뿍 묻힌다.", "완성"]}], "regions": {"전국": [1, 2, 3, 4, 6, 7, 8, 9, 12, 15, 16, 19], "서울": [5], "강원": [10, 18], "충청": [13], "경상": [14], "전라": [11], "제주": [20], "개성": [17]}};
+const BRUSH_NAV=`M109.715 355.061C110.723 354.905 112.045 355.072 113.05 355.301C113.365 355.372 113.206 355.69 113.423 355.754C113.848 355.878 114.244 355.722 114.665 355.869C114.804 355.919 114.63 356.423 114.776 356.464C115.577 356.687 116.334 356.559 117.144 356.666C121.136 357.194 125.061 357.383 129.102 357.613C130.434 357.688 132.054 358.145 133.431 357.945C133.591 357.921 133.495 357.479 133.526 357.443C134.006 356.885 133.846 357.778 134.159 357.896C135.402 358.365 136.783 358.405 137.979 358.235C138.488 358.161 137.978 357.282 138.49 357.775C138.525 357.809 138.396 358.278 138.536 358.328C138.852 358.441 139.452 358.357 139.698 358.394C140.17 358.468 140.248 358.464 140.695 358.469C141.306 358.48 142.033 358.714 142.689 358.607C142.829 358.583 142.643 358.102 142.867 358.02C143.09 357.938 143.681 357.979 143.88 358.093C144.079 358.206 143.994 358.584 144.03 358.671C144.32 359.403 145.003 358.389 145.091 358.364C146.695 357.937 148.07 358.515 149.575 358.513C150.718 358.51 151.94 358.32 153.027 358.346C154.322 358.379 155.42 358.64 156.678 358.595C156.811 358.591 156.656 358.025 156.818 358.019C158.541 357.953 160.252 358.014 161.968 358.396C162.14 358.435 161.919 358.932 162.091 359.001C163.143 359.409 164.809 360.39 165.434 358.227C166.147 358.311 167.012 358.398 167.65 358.834C168.062 359.115 167.662 359.657 168.167 359.426C168.281 359.374 168.133 358.9 168.304 358.859C169.023 358.685 169.809 358.839 170.521 358.594C170.666 358.543 170.626 358.118 170.667 358.042C171.012 357.422 171.586 358.447 171.711 358.521C172.664 359.076 173.36 358.858 174.247 358.871C174.453 358.874 174.209 358.304 174.408 358.287C175.435 358.205 176.5 358.254 177.506 358.507C177.73 358.565 177.524 359.051 177.631 359.103C178.103 359.329 178.208 358.411 178.66 358.609C178.755 358.649 178.702 359.066 178.719 359.111C178.991 359.829 179.228 358.812 179.298 358.79C180.184 358.483 180.75 359.544 181.606 359.394C181.708 359.375 181.477 358.848 181.765 358.827C183.682 358.682 185.71 358.826 187.608 359.248C187.903 359.312 187.692 359.708 187.711 359.757C188.013 360.518 188.209 359.498 188.305 359.459C189.064 359.182 189.773 360.038 190.289 358.823C193.504 359.245 196.703 358.562 199.891 359.651C199.932 359.664 199.859 360.166 199.94 360.189C200.914 360.472 200.727 359.69 201.371 358.735C201.533 358.495 202.027 359.649 202.071 359.733C202.23 360.045 202.065 360.793 202.118 360.853C202.559 361.327 202.487 358.854 203.082 358.853C203.101 358.857 203.022 359.312 203.072 359.357C203.228 359.5 203.381 359.319 203.533 359.475C203.881 359.838 204.004 361.04 204.535 360.34C204.602 360.25 204.5 358.847 205.031 358.913C205.242 358.94 206.18 358.916 206.442 359.007C206.705 359.098 206.525 359.55 206.543 359.57C207.25 360.168 206.982 360.415 207.336 361.301C207.691 362.182 207.592 360.079 207.737 359.844C207.881 359.61 208.4 360.104 208.527 360.275C208.654 360.447 208.496 360.734 208.609 360.831C209.359 361.465 208.938 359.787 209.186 359.453C209.769 358.663 210.223 360.223 210.757 360.375C210.901 360.417 210.783 360.062 210.912 360.028C211.421 359.901 211.728 360.388 212.307 359.942C212.402 359.869 212.87 358.931 213.174 359.62C213.217 359.719 213.095 360.107 213.312 360.195C213.636 360.325 214.22 360.41 214.569 360.28C214.826 360.184 214.531 359.544 214.855 359.743C214.999 359.831 214.732 360.206 215.003 360.342C215.272 360.477 215.96 360.461 216.222 360.448C216.483 360.435 216.34 359.949 216.361 359.916C216.489 359.729 216.99 359.495 217.035 359.495C219.27 359.436 221.331 360.255 223.508 359.984C223.678 359.963 223.565 359.451 223.591 359.442C224.175 359.228 223.714 360.59 224.123 361.046C224.064 360.006 224.305 360.194 224.717 360.08C224.915 360.025 224.807 359.622 224.825 359.581C225.12 358.969 225.325 359.759 225.377 359.921C225.572 360.515 225.784 359.813 225.917 360.21C226.05 360.604 225.745 361.189 226.14 361.181C226.25 360.809 225.957 359.837 226.257 359.679C227.389 359.083 229.501 359.846 230.411 359.925C231.319 360.004 231.612 359.936 232.141 360.07C233.097 360.313 232.746 359.592 233.34 359.261C233.935 358.931 233.646 360.706 233.731 361.088C233.815 361.47 233.907 361.077 234.011 361.287C234.115 361.496 233.89 361.756 234.135 361.834C234.38 361.913 235.05 361.234 235.137 360.835C235.32 359.99 235.018 359.103 235.667 359.415C235.704 359.433 235.583 359.9 235.726 359.947C236.86 360.306 238.038 360.329 239.171 360.646C239.327 360.691 239.187 361.21 239.278 361.242C240.222 361.574 239.885 360.698 240.402 359.726C240.286 361.02 240.572 361.812 241.288 361.82C241.719 361.825 241.645 361.259 241.924 360.861C242.007 360.741 242.312 361.129 242.367 360.863C242.549 359.994 242.262 359.021 243.001 359.409C243.033 359.427 242.93 359.903 243.042 359.932C243.766 360.12 243.853 359.211 244.635 359.101C245.248 359.015 246.339 359.569 247.038 359.659C247.023 361.114 247.683 360.781 247.95 359.778C248.404 359.819 248.893 359.762 249.331 359.901C249.482 359.948 249.383 360.369 249.402 360.415C249.693 361.129 249.89 360.153 249.988 360.115C251.049 359.743 251.912 360.483 252.924 359.759C252.96 359.733 253.018 358.723 253.289 359.461C253.306 359.512 252.972 359.971 253.448 360.007C253.924 360.043 254.822 360.585 255.483 360.116C255.643 360.003 256.047 359.183 256.372 359.824C256.415 359.911 256.368 360.201 256.43 360.362C256.632 360.876 256.742 359.855 256.98 360.723C257.217 361.591 257.71 362.241 258.377 361.642C258.398 361.624 258.556 360.815 258.766 360.827C259.1 360.848 259.575 361.017 259.925 361.012C260.092 361.009 259.985 360.506 260.014 360.497C261.139 360.215 261.939 360.664 263.144 360.858C263.365 360.895 264 360.209 264.428 360.751C264.897 361.345 264.415 363.813 265.494 363.225C265.929 362.99 266.481 359.858 267.263 361.481C268.78 361.079 270.183 361.909 271.705 361.335C271.773 361.309 271.99 360.435 272.15 360.447C272.389 360.467 272.52 360.875 272.691 360.902C273.405 361.025 274.059 360.676 274.748 360.73C275.01 360.75 274.918 361.172 275.23 361.196C275.542 361.219 275.75 360.663 276.172 360.931C276.491 361.136 276.81 362.273 277.234 362.406C277.25 361.284 277.541 361.307 278.058 361.011C278.157 360.954 278.05 360.563 278.098 360.516C278.289 360.315 278.466 360.638 278.648 360.419C278.692 360.367 278.694 359.984 278.73 359.919C279.037 359.355 279.543 360.217 279.63 360.367C279.963 360.936 280.119 360.438 280.374 360.663C280.63 360.887 280.248 361.167 280.546 361.303C281.164 361.585 281.957 361.523 282.585 361.541C282.835 361.545 282.664 361.034 282.7 361.023C283.218 360.893 283.741 361.437 284.028 360.419C284.387 363.052 284.34 360.163 285.08 360.69C285.138 360.733 285.212 361.978 284.989 362.161C284.765 362.344 284.426 361.954 284.115 362.239C284.042 362.306 283.621 363.473 283.563 363.544C283.113 364.096 283.049 362.235 283.026 362.133C282.756 361.03 282.241 362.287 282.105 362.374C281.486 362.772 280.959 362.511 280.44 362.795C280.101 362.978 280.068 364.197 279.802 364.16C278.917 364.037 278.608 362.336 277.773 363.811C277.595 364.125 277.772 365.457 277.131 364.41C277.091 364.344 276.615 363.385 276.34 363.991C276.306 364.068 276.307 364.456 276.261 364.489C275.956 364.7 275.753 364.39 275.42 364.539C275.088 364.687 274.688 364.908 274.309 364.776C274.08 364.697 273.786 363.974 273.677 363.797C273.368 363.286 273.036 364.123 272.845 363.505C272.652 362.884 273.029 361.941 272.523 361.54C272.504 362.549 272.461 363.584 272.431 364.599C271.321 364.563 270.228 364.237 269.115 364.281C268.977 364.288 269.118 364.83 268.97 364.851C268.345 364.937 267.8 364.551 267.152 364.705C266.651 364.826 266.101 365.4 265.577 365.545C265.257 364.391 264.479 364.782 263.914 364.677C263.716 364.641 263.729 364.332 263.589 364.232C263.058 363.86 263.306 364.88 263.161 365.04C262.536 365.725 262.483 363.417 261.746 363.474C261.707 363.476 261.23 364.707 261.165 364.783C260.747 365.283 261.096 364.355 260.835 364.264C260.358 364.098 260.026 363.804 259.467 364.164C259.304 364.271 258.912 365.038 258.595 364.445C258.554 364.367 258.577 363.96 258.543 363.936C257.936 363.539 257.92 364.818 257.573 365.25C257.226 365.683 256.69 364.801 256.581 364.547C256.295 363.889 256.799 364.265 256.815 364.201C256.996 363.433 256.605 363.565 256.307 363.5C256.263 362.247 255.846 362.322 255.997 363.438C256.014 363.56 256.247 363.443 256.307 363.5C256.045 364.73 255.585 364.887 255.078 363.738C254.841 363.199 255.065 362.572 254.344 362.801C254.017 362.905 254.144 363.768 253.855 364.003C253.195 364.54 252.338 363.735 251.657 363.862C251.411 363.908 251.651 364.38 251.482 364.428C251.035 364.556 250.64 364.202 250.19 364.383C250.149 364.4 250.249 364.895 250.109 364.901C249.049 364.959 248.126 364.642 247.019 364.633C246.484 364.629 245.528 364.902 244.974 364.847C244.014 364.755 242.833 364.036 242.013 364.21C241.478 364.322 241.595 364.817 241.366 365.154C240.924 365.807 240.141 364.637 240.035 364.456C240.032 364.45 240.492 364.333 240.247 364.079C240.104 363.55 240.04 364.453 240.035 364.456C239.966 364.339 239.046 364.226 238.864 364.321C238.765 364.373 238.82 364.841 238.768 364.859C237.539 365.279 236.307 365.398 235.06 365.179C235.038 365.169 235.071 364.645 235.019 364.629C234.297 364.396 233.835 365.037 233.24 365.418C232.644 365.799 232.172 365.671 231.82 364.771C231.37 364.885 230.726 364.487 230.355 364.246C229.984 364.004 229.932 365.024 229.9 365.045C228.882 365.69 228.294 365.106 227.238 365.015C226.736 364.97 225.74 365.118 225.196 365.23C224.767 365.32 224.508 365.081 224.112 365.234C224.058 365.254 224.112 365.708 224.096 365.726C223.654 366.269 223.867 365.159 223.775 364.96C223.445 364.239 223.241 363.855 222.675 364.194C222.544 364.272 222.164 365.871 221.926 365.965C221.617 366.083 221.734 365.51 221.41 365.649C221.382 365.66 221.388 366.014 221.188 365.998C220.261 365.931 219.249 365.725 218.285 365.76C218.153 365.764 218.322 366.325 218.132 366.339C217.239 366.405 216.261 366.385 215.391 366.122C215.177 366.056 215.311 365.663 215.264 365.546C214.979 364.841 214.575 365.866 214.508 365.885C212.915 366.378 211.697 365.45 210.073 365.892C209.985 365.918 209.305 367.017 209.002 366.074C208.981 366.012 208.681 365.047 208.415 365.707C208.399 365.748 208.586 366.244 208.259 366.194C207.933 366.143 207.408 366.475 206.959 365.929C206.817 365.758 206.481 364.796 206.057 365.562C206.03 365.616 205.375 367.35 205.142 366.154C205.104 365.957 205.144 364.691 204.638 365.34C204.541 365.466 204.717 365.748 204.462 365.924C204.072 366.196 203.555 365.857 203.076 366.421C202.992 366.521 202.636 367.38 202.351 366.728C202.306 366.626 202.391 366.203 202.24 366.156C201.523 365.929 200.772 366.212 200.044 365.919C199.786 365.816 199.918 365.133 199.649 364.95C199.381 364.767 198.839 364.591 198.558 364.903C198.276 365.216 198.584 366.304 198.162 366.392C196.33 366.77 194.515 366.131 192.685 366.038C192.413 366.024 192.638 366.413 192.238 366.421C190.764 366.45 188.218 366.815 186.939 365.987C185.914 365.324 187.204 364.819 186.421 364.55C186.043 364.421 185.634 365.687 185.542 365.727C184.651 366.131 184.031 365.571 183.229 365.743C183.063 365.778 183.226 366.291 183.085 366.316C182.603 366.405 182.097 366.176 181.637 366.218C181.43 366.238 181.468 366.63 181.278 366.6C180.824 366.532 180.422 366.367 179.978 366C179.938 365.966 180.21 365.479 179.874 365.461C179.33 365.433 178.654 365.07 178.028 365.445C177.842 365.557 177.835 366.453 177.435 365.834C177.351 365.705 177.458 364.63 176.993 365.559C176.915 365.713 176.133 366.967 175.749 366.159C175.648 365.946 175.39 365.066 175.166 365.204C175.136 365.226 175.257 365.707 175.072 365.754C174.42 365.911 173.736 365.86 173.065 366.011C172.886 366.052 173.153 366.55 172.886 366.595C172.152 366.721 171.236 366.594 170.518 366.438C170.254 366.38 170.437 365.968 170.418 365.923C170.108 365.193 169.925 366.178 169.822 366.236C169.183 366.58 168.697 366.117 168.108 366.239C167.945 366.272 168.06 366.742 168.028 366.783C167.692 367.193 167.942 366.349 167.73 366.256C167.135 365.993 166.472 366.03 165.87 366.091C165.649 366.113 165.897 366.658 165.699 366.672C164.525 366.766 163.304 366.714 162.159 366.414C161.943 366.356 162.079 365.937 162.034 365.841C161.724 365.171 161.269 366.085 161.165 366.172C160.69 366.569 160.505 366.199 160.086 366.268C158.036 366.612 155.504 366.367 153.569 366.215C151.048 366.02 149.091 365.621 146.686 365.724C146.533 365.73 146.688 366.288 146.556 366.301C144.855 366.435 143.18 366.217 141.476 366.378C141.336 366.391 141.538 366.92 141.313 366.957C140.853 367.037 140.27 367.009 139.804 366.84C139.577 366.758 139.882 366.305 139.653 366.232C139.121 366.062 138.55 366.024 138.004 366.109C137.771 366.146 138.122 366.687 137.82 366.693C135.76 366.747 133.737 366.84 131.656 366.14C131.513 366.091 131.388 364.992 131.084 365.203C131.061 365.508 131.063 365.867 131.053 366.193C128.054 366.369 125.086 365.988 122.08 365.929C121.953 365.926 122.172 366.509 121.927 366.507C120.506 366.499 119.127 366.66 117.673 366.081C117.529 366.024 117.603 364.999 117.178 365.154C117.103 365.183 116.464 365.319 116.298 365.542C116.276 365.576 116.392 366.054 116.186 366.068C114.988 366.14 113.732 366.031 112.536 365.739C112.343 365.691 112.548 365.181 112.411 365.143C111.436 364.872 110.375 365.26 109.443 364.797C108.819 364.486 109.05 363.605 108.718 362.738C108.671 362.616 108.285 362.597 108.265 362.092C108.214 360.824 108.401 359.435 108.324 358.084C108.308 357.793 107.79 358.106 108.097 357.403C108.118 357.355 108.493 357.122 108.586 356.883C108.65 356.718 108.534 356.205 108.665 355.994C108.797 355.783 108.941 356.213 109.158 355.965C109.376 355.714 109.28 355.13 109.715 355.061ZM228.685 363.167C228.342 362.677 228.291 364.471 228.662 364.042C228.68 364.019 228.703 363.191 228.685 363.167ZM270.235 362.883C269.786 362.092 269.479 363.256 269.795 363.867C270.112 364.478 270.371 363.123 270.235 362.883ZM274.89 362.305C274.365 361.681 274.283 364.226 274.845 363.712C274.878 363.683 274.921 362.342 274.89 362.305ZM110.256 362.491C110.251 362.468 109.973 362.444 109.967 362.468C109.819 363.038 110.374 363.084 110.256 362.491ZM279.51 361.676C279.346 361.332 278.875 361.729 279.078 362.157C279.242 362.502 279.714 362.104 279.51 361.676ZM210.771 361.251C210.766 361.225 210.567 361.201 210.571 361.352C210.584 361.839 210.861 361.701 210.771 361.251ZM287.362 361.647C286.202 361.551 285.498 359.449 286.762 359.686C286.99 359.729 286.269 360.357 286.56 360.546C287.093 360.891 287.446 359.572 287.99 360.279C288.088 360.408 287.428 361.657 287.36 361.65C287.36 361.649 287.361 361.648 287.362 361.647ZM228.487 361.011C228.48 360.987 228.205 360.965 228.198 360.988C228.049 361.558 228.604 361.604 228.487 361.011ZM199.154 360.142C199.138 360.091 198.499 360.044 198.478 360.091C198.144 361.022 199.437 361.121 199.154 360.142ZM247.049 359.698C247.349 359.125 247.709 359.057 247.949 359.777C247.65 359.739 247.349 359.733 247.049 359.698Z`, BRUSH_TAB=`M874.334 153.051C875.118 152.921 876.146 153.06 876.928 153.251C877.173 153.31 877.049 153.575 877.218 153.628C877.549 153.731 877.857 153.601 878.184 153.724C878.292 153.766 878.157 154.186 878.271 154.22C878.893 154.406 879.482 154.299 880.112 154.388C883.217 154.828 886.269 154.986 889.413 155.177C890.449 155.24 891.709 155.621 892.779 155.454C892.904 155.435 892.83 155.066 892.854 155.036C893.227 154.571 893.103 155.315 893.346 155.414C894.312 155.804 895.387 155.838 896.317 155.695C896.713 155.634 896.316 154.902 896.714 155.313C896.742 155.341 896.642 155.732 896.75 155.774C896.996 155.867 897.463 155.798 897.654 155.829C898.021 155.89 898.082 155.886 898.43 155.891C898.905 155.9 899.47 156.095 899.98 156.006C900.089 155.986 899.945 155.585 900.118 155.517C900.292 155.449 900.752 155.483 900.907 155.577C901.062 155.672 900.996 155.987 901.023 156.059C901.249 156.669 901.78 155.824 901.849 155.804C903.096 155.448 904.165 155.929 905.336 155.927C906.225 155.925 907.175 155.766 908.021 155.788C909.028 155.816 909.882 156.033 910.861 155.996C910.964 155.992 910.843 155.521 910.969 155.515C912.31 155.461 913.641 155.512 914.975 155.83C915.109 155.863 914.937 156.277 915.07 156.334C915.889 156.674 917.185 157.492 917.671 155.689C918.225 155.759 918.899 155.832 919.395 156.195C919.715 156.429 919.404 156.88 919.797 156.688C919.885 156.645 919.77 156.25 919.903 156.216C920.463 156.071 921.074 156.199 921.628 155.995C921.74 155.953 921.709 155.599 921.741 155.535C922.009 155.019 922.456 155.872 922.553 155.934C923.294 156.397 923.835 156.215 924.525 156.226C924.686 156.229 924.496 155.753 924.65 155.739C925.45 155.671 926.278 155.712 927.061 155.923C927.235 155.971 927.075 156.376 927.158 156.419C927.525 156.607 927.606 155.842 927.958 156.007C928.032 156.041 927.99 156.388 928.004 156.426C928.215 157.024 928.399 156.177 928.454 156.158C929.143 155.903 929.583 156.787 930.249 156.662C930.329 156.646 930.149 156.207 930.373 156.189C931.864 156.068 933.441 156.189 934.917 156.54C935.147 156.594 934.983 156.923 934.997 156.964C935.233 157.599 935.385 156.748 935.46 156.716C936.05 156.485 936.602 157.199 937.003 156.186C939.503 156.537 941.991 155.968 944.471 156.876C944.502 156.886 944.446 157.305 944.509 157.325C945.266 157.56 945.121 156.909 945.622 156.112C945.748 155.912 946.132 156.874 946.166 156.944C946.29 157.204 946.161 157.827 946.203 157.877C946.546 158.272 946.49 156.211 946.953 156.211C946.967 156.214 946.906 156.593 946.945 156.631C947.066 156.75 947.186 156.599 947.304 156.729C947.574 157.032 947.67 158.033 948.083 157.45C948.135 157.375 948.055 156.205 948.468 156.261C948.633 156.284 949.362 156.264 949.566 156.339C949.77 156.415 949.63 156.792 949.645 156.808C950.195 157.306 949.986 157.513 950.262 158.25C950.537 158.985 950.461 157.233 950.573 157.037C950.686 156.842 951.089 157.253 951.188 157.396C951.287 157.539 951.163 157.778 951.251 157.859C951.835 158.388 951.508 156.989 951.7 156.711C952.153 156.052 952.507 157.352 952.922 157.48C953.034 157.514 952.943 157.218 953.043 157.19C953.439 157.085 953.677 157.49 954.128 157.118C954.201 157.058 954.566 156.276 954.802 156.85C954.835 156.932 954.74 157.256 954.909 157.329C955.161 157.438 955.616 157.508 955.887 157.4C956.087 157.32 955.858 156.786 956.11 156.952C956.222 157.026 956.014 157.338 956.224 157.451C956.434 157.564 956.969 157.551 957.172 157.54C957.376 157.529 957.264 157.124 957.281 157.097C957.38 156.941 957.77 156.745 957.805 156.746C959.543 156.696 961.147 157.379 962.839 157.153C962.972 157.136 962.884 156.709 962.904 156.702C963.359 156.523 963 157.658 963.318 158.038C963.272 157.172 963.459 157.329 963.78 157.234C963.934 157.187 963.85 156.852 963.864 156.817C964.093 156.308 964.253 156.966 964.294 157.101C964.445 157.596 964.61 157.011 964.713 157.342C964.816 157.67 964.579 158.157 964.886 158.151C964.973 157.841 964.744 157.03 964.978 156.899C965.858 156.402 967.501 157.038 968.208 157.104C968.914 157.17 969.143 157.113 969.554 157.225C970.297 157.428 970.025 156.826 970.487 156.551C970.949 156.276 970.724 157.755 970.791 158.073C970.856 158.391 970.928 158.064 971.009 158.239C971.09 158.414 970.914 158.63 971.105 158.695C971.296 158.761 971.817 158.195 971.884 157.863C972.027 157.158 971.792 156.419 972.296 156.679C972.325 156.694 972.231 157.083 972.342 157.122C973.224 157.422 974.141 157.441 975.022 157.705C975.143 157.742 975.035 158.175 975.105 158.202C975.839 158.478 975.577 157.749 975.979 156.938C975.889 158.017 976.111 158.677 976.669 158.683C977.004 158.687 976.946 158.216 977.163 157.884C977.228 157.784 977.465 158.108 977.508 157.886C977.649 157.162 977.426 156.351 978.001 156.674C978.026 156.689 977.946 157.086 978.033 157.11C978.596 157.267 978.663 156.509 979.272 156.418C979.749 156.346 980.597 156.807 981.14 156.883C981.129 158.095 981.642 157.818 981.85 156.982C982.203 157.016 982.583 156.968 982.924 157.084C983.041 157.123 982.964 157.475 982.979 157.513C983.206 158.108 983.359 157.294 983.435 157.262C984.26 156.952 984.932 157.569 985.719 156.966C985.747 156.945 985.792 156.102 986.003 156.717C986.016 156.76 985.756 157.143 986.126 157.173C986.497 157.202 987.195 157.654 987.709 157.263C987.833 157.17 988.148 156.486 988.4 157.02C988.434 157.093 988.397 157.334 988.446 157.469C988.603 157.897 988.689 157.045 988.873 157.769C989.058 158.492 989.441 159.034 989.96 158.535C989.976 158.52 990.099 157.845 990.262 157.856C990.522 157.874 990.892 158.014 991.164 158.01C991.294 158.008 991.21 157.589 991.233 157.581C992.108 157.346 992.731 157.72 993.668 157.882C993.84 157.912 994.333 157.341 994.666 157.793C995.031 158.287 994.656 160.345 995.495 159.854C995.834 159.658 996.263 157.048 996.871 158.401C998.051 158.065 999.143 158.758 1000.33 158.279C1000.38 158.258 1000.55 157.529 1000.67 157.539C1000.86 157.555 1000.96 157.896 1001.09 157.918C1001.65 158.021 1002.16 157.73 1002.69 157.775C1002.9 157.791 1002.83 158.143 1003.07 158.163C1003.31 158.182 1003.47 157.719 1003.8 157.943C1004.05 158.113 1004.3 159.061 1004.63 159.171C1004.64 158.237 1004.87 158.256 1005.27 158.009C1005.34 157.961 1005.26 157.636 1005.3 157.597C1005.45 157.429 1005.58 157.699 1005.73 157.516C1005.76 157.472 1005.76 157.153 1005.79 157.099C1006.03 156.629 1006.42 157.347 1006.49 157.472C1006.75 157.947 1006.87 157.532 1007.07 157.719C1007.27 157.906 1006.97 158.139 1007.2 158.253C1007.68 158.487 1008.3 158.436 1008.79 158.451C1008.98 158.454 1008.85 158.028 1008.88 158.019C1009.28 157.911 1009.69 158.364 1009.91 157.516C1010.19 159.71 1010.15 157.303 1010.73 157.742C1010.77 157.778 1010.83 158.815 1010.66 158.968C1010.48 159.12 1010.22 158.795 1009.98 159.033C1009.92 159.089 1009.59 160.061 1009.55 160.12C1009.2 160.58 1009.15 159.03 1009.13 158.944C1008.92 158.025 1008.52 159.073 1008.42 159.145C1007.93 159.477 1007.52 159.259 1007.12 159.496C1006.86 159.649 1006.83 160.664 1006.62 160.633C1005.94 160.53 1005.69 159.113 1005.05 160.342C1004.91 160.604 1005.05 161.714 1004.55 160.841C1004.52 160.786 1004.15 159.988 1003.93 160.493C1003.9 160.557 1003.91 160.88 1003.87 160.907C1003.63 161.083 1003.47 160.825 1003.22 160.949C1002.96 161.072 1002.65 161.256 1002.35 161.147C1002.17 161.081 1001.94 160.478 1001.86 160.33C1001.62 159.905 1001.36 160.602 1001.21 160.088C1001.06 159.57 1001.36 158.784 1000.96 158.45C1000.95 159.291 1000.91 160.153 1000.89 160.999C1000.03 160.969 999.178 160.697 998.312 160.735C998.204 160.74 998.314 161.192 998.199 161.209C997.713 161.281 997.289 160.959 996.785 161.087C996.395 161.188 995.968 161.667 995.56 161.787C995.311 160.825 994.706 161.152 994.267 161.064C994.113 161.034 994.123 160.777 994.013 160.693C993.6 160.383 993.794 161.233 993.681 161.367C993.195 161.938 993.153 160.014 992.581 160.061C992.55 160.063 992.179 161.089 992.128 161.153C991.804 161.569 992.074 160.796 991.871 160.72C991.5 160.581 991.243 160.336 990.807 160.637C990.681 160.726 990.376 161.365 990.13 160.871C990.097 160.806 990.115 160.467 990.089 160.447C989.617 160.116 989.604 161.181 989.335 161.542C989.065 161.903 988.648 161.167 988.563 160.955C988.341 160.407 988.733 160.721 988.745 160.667C988.886 160.027 988.582 160.137 988.35 160.083C988.316 159.039 987.991 159.102 988.109 160.031C988.122 160.133 988.303 160.036 988.35 160.083C988.146 161.108 987.789 161.239 987.394 160.282C987.21 159.833 987.384 159.31 986.823 159.501C986.569 159.587 986.667 160.307 986.443 160.503C985.929 160.95 985.263 160.279 984.734 160.385C984.542 160.423 984.729 160.817 984.597 160.857C984.249 160.963 983.942 160.668 983.592 160.819C983.561 160.834 983.638 161.246 983.529 161.251C982.705 161.299 981.987 161.035 981.126 161.028C980.71 161.024 979.966 161.251 979.536 161.206C978.789 161.129 977.87 160.53 977.232 160.675C976.816 160.769 976.907 161.181 976.729 161.461C976.385 162.006 975.776 161.031 975.694 160.88C975.692 160.875 976.05 160.778 975.859 160.566C975.748 160.125 975.698 160.878 975.694 160.88C975.64 160.782 974.925 160.689 974.783 160.767C974.706 160.811 974.749 161.201 974.709 161.216C973.752 161.566 972.794 161.665 971.824 161.482C971.807 161.474 971.833 161.038 971.793 161.024C971.231 160.83 970.872 161.365 970.409 161.682C969.945 161.999 969.578 161.893 969.304 161.143C968.955 161.237 968.453 160.906 968.165 160.705C967.877 160.503 967.836 161.354 967.811 161.371C967.019 161.909 966.562 161.422 965.74 161.346C965.35 161.309 964.575 161.432 964.153 161.525C963.818 161.6 963.617 161.401 963.309 161.528C963.268 161.545 963.31 161.924 963.297 161.938C962.953 162.391 963.119 161.466 963.048 161.3C962.79 160.699 962.632 160.379 962.192 160.662C962.09 160.727 961.794 162.059 961.609 162.137C961.369 162.236 961.46 161.758 961.208 161.874C961.186 161.884 961.191 162.178 961.035 162.165C960.314 162.109 959.527 161.937 958.777 161.967C958.675 161.97 958.806 162.437 958.658 162.449C957.964 162.504 957.203 162.487 956.526 162.268C956.36 162.213 956.464 161.886 956.428 161.789C956.206 161.201 955.891 162.055 955.839 162.071C954.601 162.482 953.653 161.709 952.39 162.077C952.322 162.098 951.793 163.014 951.557 162.229C951.541 162.176 951.307 161.373 951.101 161.922C951.088 161.957 951.233 162.37 950.979 162.328C950.726 162.286 950.317 162.562 949.968 162.108C949.857 161.965 949.596 161.163 949.267 161.802C949.245 161.847 948.736 163.291 948.555 162.295C948.525 162.131 948.556 161.076 948.163 161.616C948.088 161.721 948.224 161.957 948.026 162.104C947.723 162.33 947.321 162.047 946.948 162.517C946.883 162.601 946.606 163.317 946.384 162.773C946.349 162.688 946.415 162.336 946.298 162.296C945.74 162.107 945.156 162.343 944.59 162.099C944.389 162.014 944.492 161.444 944.283 161.292C944.074 161.139 943.653 160.993 943.434 161.253C943.215 161.513 943.454 162.42 943.126 162.493C941.701 162.808 940.289 162.276 938.866 162.198C938.655 162.187 938.83 162.511 938.519 162.517C937.372 162.542 935.392 162.846 934.397 162.156C933.6 161.603 934.603 161.183 933.994 160.958C933.7 160.851 933.382 161.906 933.311 161.939C932.617 162.276 932.135 161.809 931.511 161.952C931.383 161.982 931.509 162.409 931.399 162.43C931.025 162.504 930.631 162.313 930.273 162.348C930.112 162.365 930.142 162.692 929.994 162.666C929.641 162.61 929.328 162.472 928.983 162.166C928.952 162.139 929.164 161.732 928.902 161.717C928.479 161.694 927.953 161.392 927.466 161.704C927.321 161.798 927.316 162.544 927.005 162.028C926.94 161.921 927.023 161.025 926.661 161.799C926.6 161.928 925.992 162.972 925.694 162.299C925.615 162.122 925.414 161.388 925.241 161.504C925.217 161.522 925.311 161.923 925.167 161.962C924.66 162.093 924.128 162.05 923.606 162.176C923.467 162.21 923.674 162.625 923.467 162.663C922.896 162.767 922.184 162.662 921.625 162.532C921.42 162.483 921.562 162.14 921.547 162.102C921.306 161.494 921.164 162.315 921.084 162.363C920.587 162.65 920.209 162.264 919.75 162.366C919.624 162.393 919.714 162.785 919.688 162.819C919.427 163.161 919.622 162.458 919.457 162.38C918.994 162.161 918.478 162.192 918.01 162.242C917.838 162.261 918.031 162.715 917.877 162.727C916.964 162.805 916.014 162.762 915.123 162.511C914.956 162.463 915.061 162.114 915.026 162.034C914.785 161.475 914.432 162.237 914.351 162.31C913.981 162.641 913.837 162.332 913.511 162.39C911.917 162.677 909.948 162.472 908.443 162.346C906.482 162.183 904.96 161.851 903.089 161.937C902.97 161.942 903.09 162.407 902.988 162.417C901.665 162.529 900.363 162.348 899.037 162.482C898.928 162.492 899.085 162.933 898.91 162.964C898.552 163.031 898.099 163.007 897.736 162.866C897.56 162.799 897.797 162.42 897.619 162.36C897.205 162.218 896.761 162.187 896.336 162.257C896.155 162.288 896.428 162.739 896.193 162.744C894.591 162.789 893.018 162.867 891.399 162.283C891.288 162.243 891.19 161.327 890.954 161.502C890.937 161.757 890.938 162.056 890.93 162.328C888.598 162.474 886.289 162.156 883.951 162.107C883.852 162.105 884.023 162.591 883.832 162.589C882.727 162.582 881.654 162.717 880.524 162.234C880.412 162.187 880.469 161.333 880.139 161.462C880.08 161.486 879.583 161.6 879.454 161.785C879.437 161.813 879.527 162.212 879.367 162.223C878.435 162.284 877.458 162.193 876.528 161.949C876.378 161.909 876.538 161.485 876.431 161.452C875.672 161.227 874.847 161.55 874.122 161.164C873.637 160.905 873.816 160.171 873.559 159.449C873.522 159.347 873.222 159.33 873.206 158.91C873.166 157.853 873.312 156.696 873.252 155.57C873.239 155.327 872.837 155.588 873.075 155.002C873.092 154.963 873.384 154.768 873.456 154.569C873.506 154.432 873.415 154.004 873.517 153.828C873.62 153.653 873.732 154.011 873.901 153.804C874.07 153.595 873.996 153.108 874.334 153.051ZM966.866 159.806C966.599 159.397 966.56 160.893 966.849 160.535C966.862 160.516 966.88 159.826 966.866 159.806ZM999.183 159.569C998.833 158.91 998.594 159.88 998.841 160.389C999.087 160.898 999.289 159.769 999.183 159.569ZM1002.8 159.088C1002.4 158.568 1002.33 160.688 1002.77 160.26C1002.79 160.235 1002.83 159.118 1002.8 159.088ZM874.754 159.243C874.751 159.223 874.535 159.204 874.53 159.223C874.414 159.698 874.846 159.737 874.754 159.243ZM1006.4 158.564C1006.27 158.277 1005.9 158.608 1006.06 158.965C1006.19 159.251 1006.56 158.92 1006.4 158.564ZM952.933 158.21C952.929 158.187 952.774 158.167 952.777 158.293C952.788 158.699 953.003 158.584 952.933 158.21ZM1012.5 158.539C1011.6 158.459 1011.05 156.708 1012.04 156.905C1012.21 156.941 1011.65 157.464 1011.88 157.622C1012.29 157.909 1012.57 156.81 1012.99 157.399C1013.07 157.507 1012.56 158.548 1012.5 158.542C1012.5 158.541 1012.5 158.54 1012.5 158.539ZM966.712 158.009C966.707 157.99 966.493 157.971 966.487 157.99C966.371 158.465 966.803 158.503 966.712 158.009ZM943.897 157.285C943.886 157.243 943.388 157.203 943.372 157.242C943.112 158.018 944.118 158.1 943.897 157.285ZM981.149 156.915C981.383 156.437 981.663 156.381 981.849 156.981C981.617 156.949 981.383 156.944 981.149 156.915Z`;
+const $=s=>document.querySelector(s);
+const stage=$('#stage'), navEl=$('#nav'), tabsEl=$('#tabs');
+const T=DATA.items, byNo=n=>T.find(t=>t.no===n);
+
+/* 배경/장면 이미지 */
+$('#floor').style.backgroundImage=`url(${IMG.floor})`;
+stage.style.backgroundImage=`url(${IMG.floor})`;
+$('#paper').style.backgroundImage=`url(${IMG.hanji})`;
+/* 한지 가장자리: 반듯한 직선 */
+$('#paper').style.clipPath='inset(84px 150px 84px 150px)';
+/* 화살표: 세로탭 밑줄과 같은 붓 획(BRUSH_TAB)을 두 번 겹쳐 '<' '>' 로 */
+(function(){
+  const stroke=(ang,cx,cy,fx)=>`<g transform="translate(${cx} ${cy}) rotate(${ang}) scale(${fx*.40} 2.05) translate(-942.95 -158.1)"><path d="${BRUSH_TAB}" fill="currentColor"/></g>`;
+  const svg=flip=>`<svg viewBox="0 0 58 88"${flip?' style="transform:scaleX(-1)"':''}>${stroke(-45,32,27,1)}${stroke(45,32,61,-1)}</svg>`;
+  ['prev','mprev'].forEach(id=>$('#'+id).innerHTML=svg(false)); ['next','mnext'].forEach(id=>$('#'+id).innerHTML=svg(true));
+})();
+document.documentElement.style.setProperty('--hanji',`url(${IMG.hanji})`);
+$('#desk').src=IMG.desk; $('#mapImg').src=IMG.mapInlay;
+
+/* 화면 맞춤: 시안 16:9 기준으로 꽉 채움 */
+function fit(){
+  const vw=innerWidth, vh=innerHeight, sw=vw/1920, sh=vh/1080;
+  let s=Math.max(sw,sh), x0=0, y0=0;
+  const ox=1920*s-vw, oy=1080*s-vh;
+  if(ox>220*s || oy>130*s){ s=Math.min(sw,sh); x0=-(vw-1920*s)/2; y0=-(vh-1080*s)/2; }
+  else{ x0=Math.max(Math.min(ox/2,100*s), ox-120*s); y0=Math.max(Math.min(oy/2,60*s), oy-70*s); }
+  stage.style.transform=`translate(${-x0}px,${-y0}px) scale(${s})`;
+  // 푸터는 무대가 잘려도 항상 보이는 화면 맨 아래에 붙임
+  const ft=document.getElementById('footer'); if(ft){ const visBot=Math.min(1080,(y0+vh)/s); ft.style.bottom=(1080-visBot+22)+'px'; }
+  // 로고도 위가 잘리는 창 크기에서는 보이는 영역 안으로 내림
+  const hm=document.getElementById('home'); if(hm){ if(!hm.dataset.top) hm.dataset.top=parseFloat(hm.style.top); hm.style.top=Math.max(+hm.dataset.top, Math.max(0,y0)/s+28)+'px'; }
+}
+addEventListener('resize',fit); fit();
+
+/* ───────── 분류 구조 ───────── */
+const NAV=[
+ {label:'제조법', y:357, tabs:['찌는 떡','치는 떡','빚는 떡','지지는 떡','삶는 떡'], get:t=>[t.method]},
+ {label:'지역별', y:482, map:true, tabs:['전국','서울','강원','충청','경상','전라','제주','개성']},
+ {label:'계절별', y:607, chart:true, tabs:['전체','봄','여름','가을','겨울','연중'], get:t=>[t.season]},
+ {label:'쓰임별', y:732, tabs:['명절·세시풍속','생애주기·잔치','기원·향토 별미','다과·K-디저트'], get:t=>t.uses},
+];
+const PINS={서울:[200.3,346.8], 개성:[181.9,322.4]};       // 실제 위경도로 맞춘 위치 (지도 455×635 기준) — 개성은 서울 북서쪽, 황해도 경계 가까이
+const REG_ID={강원:[4],충청:[6],경상:[7],전라:[8],제주:[9],서울:[5],개성:[10]};
+const ID_REG={4:'강원',5:'서울',6:'충청',7:'경상',8:'전라',9:'제주',10:'개성'};   // 10: 경기도 중 개성 쪽 구역
+
+const S={view:'map', nav:1, tab:[0,0,0,0], page:0, region:'전국', rpage:0, ctx:[], back:null, cur:null};
+const PC={dark:[141.5,139.5], beige:[143,138], green:[144,141.5], ivory:[145.5,141.5]};
+const pad=n=>String(n).padStart(2,'0');
+
+/* ───────── 접시 슬롯(공통) ───────── */
+function makeSlots(host, pos, s, labelTop){
+  return pos.map((p,i)=>{
+    const el=document.createElement('div'); el.className='slot'; el.style.left=p.x+'px'; el.style.top=p.y+'px';
+    el.style.setProperty('--s',s); el.style.width=(330*s)+'px';
+    el.innerHTML='<div class="sc"><img class="plate" alt=""></div><div class="label"></div>';
+    el.addEventListener('click',()=>{ if(el._no) openDetail(el._no); });
+    host.appendChild(el); el._lt=el._lt0=labelTop(p,i); el._s=s; return el;
+  });
+}
+function fillSlots(els, items){
+  els.forEach((el,i)=>{
+    el.querySelectorAll('.tt').forEach(x=>x.remove());
+    const t=items[i];
+    if(!t){ el.style.visibility='hidden'; el._no=0; return; }
+    el.style.visibility='visible'; el._no=t.no;
+    el.querySelector('.plate').src=IMG['plate-'+t.plate];
+    const [cx,cy]=PC[t.plate], [dx,dy]=t.off||[0,0], sc=el.querySelector('.sc');
+    const ph=IMG['t'+pad(t.no)];
+    if(ph){ const im=document.createElement('img'); im.className='tt'; im.src=ph; im.alt=t.name; im.draggable=false;
+      im.style.left=(cx+dx)+'px'; im.style.top=(cy+dy)+'px'; sc.appendChild(im); }
+    const lb=el.querySelector('.label'); lb.textContent=t.name;
+    lb.style.left=((cx-165)*el._s)+'px'; lb.style.width=(330*el._s)+'px'; lb.style.top=el._lt+'px';
+  });
+}
+function place(els,pos,n,cols,px,py,rowsMax){
+  els.forEach(e=>{ e._lt=e._lt0; });
+  if(cols===3&&n===4){ els[2]._lt=els[3]._lt0; els.forEach((el,i)=>{ const c=i%2, r=Math.floor(i/2); if(i>=n) return; el.style.left=(pos[c].x+px/2)+'px'; el.style.top=pos[r*3].y+'px'; }); return; }
+  const rows=Math.max(1,Math.ceil(n/cols)), dy=(rowsMax-rows)*py/2;
+  els.forEach((el,i)=>{ const r=Math.floor(i/cols), inRow=(r===rows-1)?(n-r*cols):cols, dx=Math.max(0,(cols-inRow))*px/2;
+    el.style.left=(pos[i].x+dx)+'px'; el.style.top=(pos[i].y+dy)+'px'; });
+}
+const REGNAME={전국:'전국',서울:'서울',강원:'강원도',충청:'충청도',경상:'경상도',전라:'전라도',제주:'제주도',개성:'개성'};
+function setTitle(txt,x,center){ const e=$('#pgTitle'); e.textContent=txt; e.style.left=x+'px'; e.classList.toggle('c',!!center); e.classList.add('on'); }
+function titleFor(txt,els,n,s,tx){ setTitle(txt,tx,false); }
+function hideTitle(){ $('#pgTitle').classList.remove('on'); }
+function reveal(els, items, my, getTok){
+  els.forEach((el,i)=>{ if(items[i]) setTimeout(()=>{ if(getTok()===my) el.classList.add('show'); },60*i); });
+}
+
+/* ───────── 장면 전환 ───────── */
+function setView(v){
+  S.view=v;
+  document.body.classList.toggle('sheet', v==='detail'||v==='make');
+  document.body.classList.toggle('map', v==='map');
+  if(v!=='desk') document.body.classList.remove('chart');
+  $('#detailView').classList.toggle('on', v==='detail');
+  $('#makeView').classList.toggle('on', v==='make');
+  navEl.classList.toggle('hide', v==='detail'||v==='make');
+  $('#home').classList.toggle('hide', v==='detail'||v==='make');
+  markNav();
+}
+
+/* 왼쪽 대분류 */
+NAV.forEach((n,i)=>{
+  const b=document.createElement('button'); b.className='nav-item'; b.style.top=n.y+'px'; b.textContent=n.label;
+  b.innerHTML+=`<svg class="brush" viewBox="107.79 354.9 180.3 12.5" preserveAspectRatio="none"><path d="${BRUSH_NAV}"/></svg>`;
+  b.addEventListener('click',()=>selectNav(i)); navEl.appendChild(b);
+});
+function markNav(){ [...navEl.children].forEach((b,i)=>b.classList.toggle('on',i===S.nav)); }
+function selectNav(i){
+  const wasOpen=!tabsEl.classList.contains('closed'); tabsEl.classList.remove('closed');
+  if(i===S.nav && wasOpen && (i===1?S.view==='map':S.view==='desk')){ tabsEl.classList.add('closed'); return; }
+  S.nav=i;
+  if(i===1){ setView('map'); buildTabs(); renderMap(); }
+  else{ const wasDesk=S.view==='desk'; setView('desk'); buildTabs(!wasDesk); renderDesk(); }
+}
+
+/* ───────── 책상(제조법·계절·쓰임) ───────── */
+const DS=0.92;
+const deskPos=[{x:388,y:246,ly:583},{x:753,y:246,ly:583},{x:1118,y:246,ly:583},{x:388,y:590,ly:912},{x:753,y:590,ly:912},{x:1118,y:590,ly:912}];
+const dSlots=makeSlots($('#slots'),deskPos,DS,p=>(p.ly-p.y-14)*DS);
+let dTok=0;
+function buildTabs(){
+  const n=NAV[S.nav]; if(!n.tabs) return;
+  const chars=n.tabs.join('').length;
+  tabsEl.style.top=(n.y-24)+'px';
+  if(S.nav===1) S.tab[1]=Math.max(0,n.tabs.indexOf(S.region));
+  tabsEl.innerHTML='';
+  n.tabs.forEach((name,i)=>{
+    const b=document.createElement('button'); b.className='tab'; b.setAttribute('role','tab'); b.textContent=name;
+    b.innerHTML+=`<svg class="brush" viewBox="872.8 152.9 140.3 10.4" preserveAspectRatio="none"><path d="${BRUSH_TAB}"/></svg>`;
+    b.addEventListener('click',()=>{ if(i===S.tab[S.nav]) return; S.tab[S.nav]=i; S.page=0; markTabs(); if(S.nav===1) selectRegion(name); else renderDesk(); });
+    tabsEl.appendChild(b);
+  });
+  markTabs();
+}
+function markTabs(){ [...tabsEl.children].forEach((b,i)=>{ b.classList.toggle('on',i===S.tab[S.nav]); }); }
+function deskList(){ const n=NAV[S.nav]; const tab=n.tabs[S.tab[S.nav]]; return T.filter(t=>n.get(t).includes(tab)); }
+async function renderDesk(){
+  const my=++dTok;
+  const isChart=!!NAV[S.nav].chart && S.tab[S.nav]===0;
+  document.body.classList.toggle('chart',isChart);
+  if(isChart){ dSlots.forEach(el=>el.classList.remove('show')); $('#pager').classList.remove('on'); hideTitle(); renderChart(my); return; }
+  const list=deskList(), pages=Math.max(1,Math.ceil(list.length/6));
+  S.page=Math.min(S.page,pages-1);
+  const items=list.slice(S.page*6,S.page*6+6); S.ctx=list.map(t=>t.no);
+  dSlots.forEach(el=>el.classList.remove('show')); hideTitle();
+  await new Promise(r=>setTimeout(r,230)); if(my!==dTok) return;
+  place(dSlots,deskPos,items.length,3,365,344,2); titleFor(NAV[S.nav].tabs[S.tab[S.nav]],dSlots,items.length,DS,611); fillSlots(dSlots,items); reveal(dSlots,items,my,()=>dTok);
+  $('#pager').classList.toggle('on',pages>1);
+  $('#prev').disabled=S.page===0; $('#next').disabled=S.page>=pages-1;
+}
+/* 계절별 전체: 계절마다 떡을 쌓아 올린 그래프 */
+const SEASONS=['봄','여름','가을','겨울','연중'];
+function renderChart(my){
+  const host=$('#chartView'); host.innerHTML='';
+  const groups=SEASONS.map(k=>T.filter(t=>t.season===k));
+  const max=Math.max(...groups.map(g=>g.length));
+  const D=Math.min(98,Math.floor(500/(max*.8+.2))), step=D*.8, baseY=832;
+  const cap=document.createElement('div'); cap.id='chartCap'; cap.textContent='떡을 눌러 자세히 보기';
+  const bar=document.createElement('div'); bar.id='chartBar'; host.append(bar,cap);
+  groups.forEach((g,gi)=>{
+    const cx=574+gi*208;
+    const b=document.createElement('button'); b.className='season'; b.style.left=cx+'px';
+    b.innerHTML=`${SEASONS[gi]}<small>${g.length}종</small>`;
+    b.onclick=()=>{ S.tab[S.nav]=gi+1; S.page=0; markTabs(); renderDesk(); };
+    host.appendChild(b);
+    g.forEach((t,k)=>{
+      const c=document.createElement('button'); c.className='cc'; c.setAttribute('aria-label',t.name);
+      c.style.cssText=`left:${cx-D/2}px;top:${baseY-D-k*step}px;width:${D}px;height:${D}px;transition-delay:${(gi*60+k*70)}ms`;
+      c.innerHTML=`<img src="${IMG['t'+pad(t.no)]}" alt="">`;
+      c.onmouseenter=()=>{ cap.textContent=`${t.name}  ·  ${SEASONS[gi]}`; }; c.onmouseleave=()=>{ cap.textContent='떡을 눌러 자세히 보기'; };
+      c.onclick=()=>{ S.ctx=g.map(x=>x.no); openDetail(t.no); };
+      host.appendChild(c); setTimeout(()=>{ if(my===dTok) c.classList.add('in'); },60+gi*60+k*70);
+    });
+  });
+}
+$('#prev').onclick=()=>{ if(S.page>0){S.page--;renderDesk();} };
+$('#next').onclick=()=>{ S.page++; renderDesk(); };
+
+/* ───────── 지역별: 팔도 지도 ───────── */
+const mapPos=[{x:904,y:256},{x:1184,y:256},{x:904,y:484},{x:1184,y:484},{x:904,y:712},{x:1184,y:712}];
+const MS=0.66;
+const mSlots=makeSlots($('#mslots'),mapPos,MS,()=>(140+141)*MS+8);
+let mTok=0;
+const LBL={평안도:[204.5,273],함경도:[357.5,206.5],황해도:[196,420.5],강원도:[348.4,451],경기도:[291.5,510.5],충청도:[302,562],경상도:[383,617],전라도:[281,666.6],제주도:[244.5,831]};   // 각 도 안에 이름이 다 들어가는 위치(지도 628×875 기준)
+Object.entries(LBL).forEach(([n,[x,y]])=>{ const e=document.createElement('span'); e.textContent=n; e.dataset.n=n; e.style.left=(x/628*100)+'%'; e.style.top=(y/875*100)+'%'; $('#mapLabels').appendChild(e); });
+/* 도시·섬 이름(작게): [x, y, 함께 켜질 지역, 바다 위 여부] */
+const SML={서울:[302,479,'서울'],개성:[251,428,'개성']};
+Object.entries(SML).forEach(([n,[x,y,r,sea]])=>{ const e=document.createElement('span'); e.textContent=n; e.className='sm'+(sea?' sea':''); e.dataset.r=r; e.style.left=(x/628*100)+'%'; e.style.top=(y/875*100)+'%'; $('#mapLabels').appendChild(e); });
+const LBL_REG={강원:'강원도',충청:'충청도',경상:'경상도',전라:'전라도',제주:'제주도',서울:'경기도'};
+function markLabels(){ $('#mapLabels').querySelectorAll('span').forEach(e=>{ e.classList.toggle('on', S.region!=='전국' && (LBL_REG[S.region]===e.dataset.n || e.dataset.r===S.region)); }); }
+const pinsEl=$('#pins');
+Object.entries(PINS).forEach(([k,[x,y]])=>{ const d=document.createElement('div'); d.className='pin'; d.id='pin-'+k;
+  d.style.left=(x/455*100)+'%'; d.style.top=(y/635*100)+'%'; pinsEl.appendChild(d); });
+
+/* 지도 클릭 영역(지역 색 마스크) */
+let MASK=null, hoverId=0;
+const cv=$('#mapCv'), cx2=cv.getContext('2d');
+const MW=1256, MH=1751;
+(function(){ const im=new Image(); im.onload=()=>{ const c=document.createElement('canvas'); c.width=MW; c.height=MH;
+  const g=c.getContext('2d'); g.drawImage(im,0,0); const d=g.getImageData(0,0,MW,MH).data; MASK=new Uint8Array(MW*MH);
+  for(let i=0;i<MASK.length;i++) MASK[i]=Math.round(d[i*4]/25); drawMap(); }; im.src=IMG.regionhi; })();
+function idAt(e){ const r=cv.getBoundingClientRect(); const px=Math.floor((e.clientX-r.left)/r.width*MW), py=Math.floor((e.clientY-r.top)/r.height*MH);
+  const x=px*455/MW, y=py*635/MH;   // 핀 좌표(455×635) 기준
+  if(!MASK||px<0||py<0||px>=MW||py>=MH) return {id:0,x,y}; return {id:MASK[py*MW+px],x,y}; }
+function selIds(){ return S.region==='전국'?null:REG_ID[S.region]; }
+function drawMap(){
+  if(!MASK) return;
+  const img=cx2.createImageData(MW,MH), d=img.data, sel=selIds();
+  for(let i=0;i<MASK.length;i++){
+    const id=MASK[i]; let a=0;
+    let r=150,gg=88,b=42;
+    if(ID_REG[id]){
+      if(sel&&sel.includes(id)) a=.82;                                  // 클릭한 지역: 진한 갈색
+      else if(hoverId===id){ a=.55; r=196; gg=148; b=98; }               // 마우스를 올린 지역: 연한 갈색
+    }
+    d[i*4]=r; d[i*4+1]=gg; d[i*4+2]=b; d[i*4+3]=Math.round(a*255);
+  }
+  cx2.putImageData(img,0,0); markLabels();
+  Object.keys(PINS).forEach(k=>{ const p=$('#pin-'+k); p.classList.add('show'); p.classList.toggle('on', S.region===k); });
+}
+cv.addEventListener('mousemove',e=>{ const {id}=idAt(e); const ok=!!ID_REG[id]; const h=ok?id:0;
+  cv.style.cursor=ok?'pointer':'default'; if(h!==hoverId){ hoverId=h; drawMap(); } });
+cv.addEventListener('mouseleave',()=>{ if(hoverId){hoverId=0;drawMap();} });
+cv.addEventListener('click',e=>{ const {id,x,y}=idAt(e);
+  if(ID_REG[id]) selectRegion(ID_REG[id]); });
+
+function regionList(name){
+  const m=DATA.regions[name]||[]; return m.map(byNo);
+}
+function selectRegion(name){ S.region=name; S.rpage=0; S.nav=1; tabsEl.classList.remove('closed'); markNav(); renderMap(); }
+async function renderMap(){
+  const my=++mTok, list=regionList(S.region), pages=Math.max(1,Math.ceil(list.length/6));
+  S.rpage=Math.min(S.rpage,pages-1);
+  const items=list.slice(S.rpage*6,S.rpage*6+6); S.ctx=list.map(t=>t.no);
+  S.tab[1]=Math.max(0,NAV[1].tabs.indexOf(S.region)); if(S.nav===1) markTabs();
+  drawMap();
+  mSlots.forEach(el=>el.classList.remove('show')); hideTitle();
+  await new Promise(r=>setTimeout(r,230)); if(my!==mTok) return;
+  place(mSlots,mapPos,items.length,2,280,228,3); if(S.region!=='전국') titleFor(REGNAME[S.region]||S.region,mSlots,items.length,MS,1127); fillSlots(mSlots,items); reveal(mSlots,items,my,()=>mTok);
+  $('#regEmpty').textContent=list.length?'':'이 지역의 떡은 준비 중이에요.';
+  $('#mpager').classList.toggle('on',pages>1);
+  $('#mprev').disabled=S.rpage===0; $('#mnext').disabled=S.rpage>=pages-1;
+}
+$('#mprev').onclick=()=>{ if(S.rpage>0){S.rpage--;renderMap();} };
+$('#mnext').onclick=()=>{ S.rpage++; renderMap(); };
+
+/* ───────── 떡 상세 (한지) ───────── */
+/* 사진 속 떡이 이미지 가운데에서 좌우로 치우친 정도(가로 비율) — 접시 중앙에 맞추려고 보정 */
+const HERO_DY={9:26};   // 떡별 세로 보정(px, +는 아래로) — 개피떡은 조금 더 아래로
+const HERO_CX={1: -0.007, 2: -0.003, 3: -0.004, 4: 0.012, 5: -0.001, 6: 0.014, 7: 0.013, 8: -0.012, 9: 0.002, 10: -0.005, 11: -0.012, 12: 0.011, 13: -0.001, 14: 0.002, 15: 0.012, 16: -0.003, 17: -0.001, 18: -0.059, 19: 0.01, 20: 0.007};
+function openDetail(no){
+  const t=byNo(no); if(!t) return;
+  const from=S.view; if(from==='desk'||from==='map') S.back=from; S.cur=no;
+  $('#dTitle').textContent=t.name; $('#dAlias').textContent=t.alias?`또는 ${t.alias}`:'';
+  $('#dText').textContent=t.meaning.replace(/\)(?=[가-힣])/g,')\u2060');
+  $('#dChips').innerHTML=t.chips.map(c=>`<span class="chip">${c}</span>`).join('');
+  // 다른 종류: 보던 목록에서 이어지는 두 가지
+  let pool=S.ctx.includes(no)?S.ctx.slice():[]; if(pool.length<3) pool=pool.concat(T.filter(x=>x.method===t.method).map(x=>x.no).filter(n=>!pool.includes(n)));
+  if(pool.length<3) pool=pool.concat(T.map(x=>x.no).filter(n=>!pool.includes(n)));
+  const at=pool.indexOf(no), others=[pool[(at+1)%pool.length],pool[(at+2)%pool.length]].filter((n,i,a)=>n!==no&&a.indexOf(n)===i);
+  $('#dOthRow').innerHTML=others.map(n=>{const o=byNo(n);return `<button class="oth" data-no="${n}"><div class="ph"><img src="${IMG['t'+pad(n)]}" alt=""></div><span>${o.name}</span></button>`}).join('');
+  $('#dOthRow').querySelectorAll('.oth').forEach(b=>b.onclick=()=>openDetail(+b.dataset.no));
+  // 큰 사진 + 확대
+  const hero=$('#hero'); hero.classList.remove('drag'); $('#dPlate').src=IMG['pd-'+t.plate];
+  /* 망개떡: 잎(고정)과 떡(움직임)을 나눈 두 장 — 누르고 당기면 떡만 움직임 */
+  const split=no===14, mainSrc=split?IMG.b14t:IMG['b'+pad(no)];
+  hero.innerHTML=`<img src="${mainSrc}" alt="${t.name}" draggable="false" style="opacity:0${split?';transform-origin:51% 87%':''}">`+(split?`<img class="leaf" src="${IMG.b14l}" alt="" draggable="false" style="opacity:0">`:''); window.__heroHint();
+  const him=hero.firstChild, fitHero=()=>{ const w=him.naturalWidth,h=him.naturalHeight; if(!w) return;   // 사진마다 크기가 달라서 같은 체감 크기로 맞춤
+    const k=Math.min(400/Math.sqrt(w*h),500/w,330/h), W=w*k, H=h*k;
+    // 원본 비율 그대로, 떡의 무게중심이 접시 가운데(x 960)에 오도록
+    const bottom=642+W*.03+(HERO_DY[no]||0), left=-W/2-(HERO_CX[no]||0)*W;   // 접시 중앙보다 살짝 아래(앞쪽)에 앉힘
+    hero.querySelectorAll('img').forEach(e=>{ e.style.width=W+'px'; e.style.height=H+'px'; e.style.marginLeft=left+'px'; e.style.top=(bottom-200-H)+'px'; e.style.opacity=1; });
+ };
+  if(him.complete&&him.naturalWidth) fitHero(); else him.onload=fitHero;
+  // 정보
+  $('#dDl').innerHTML=[['제조법',t.meta.method],['지역',t.meta.region],['계절',t.meta.season],['쓰임',t.rite],['재료',t.ingr]]
+    .map(([k,v])=>`<div class="r"><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('#dBack').textContent = S.back==='map' ? '지역별로 돌아가기' : '도감으로 돌아가기';
+  setView('detail');
+  requestAnimationFrame(()=>{ const sr=stage.getBoundingClientRect(), sc=sr.width/1920, b=$('#dBtn').getBoundingClientRect();
+    $('#dOther').style.top='auto'; });
+}
+/* 떡 눌러보기: 떡마다 쫄깃함(chew)·건조함(dry)·폭신함(soft)이 달라서
+   당길 때 드는 힘, 늘어나는 정도, 손을 놓았을 때 돌아오는 탄력이 모두 다르다.
+   [쫄깃함, 건조함, 폭신함, 누를 때, 당길 때] */
+const TEX={
+ 1:[.12,.55,.55,'포슬포슬 부드럽게 눌려요','부슬부슬해서 거의 늘어나지 않아요'],
+ 2:[.10,.62,.45,'고물이 포슬포슬 눌려요','쉽게 바스러질 듯 버텨요'],
+ 3:[.15,.50,.55,'보드랍게 눌려요','결이 고와도 잘 늘어나지 않아요'],
+ 4:[.28,.15,.85,'스펀지처럼 폭신하게 눌려요','기공 때문에 살짝만 늘어나요'],
+ 5:[.80,.30,.35,'단단하게 눌려요','묵직하게 천천히 늘어나요'],
+ 6:[.95,.18,.60,'쫀득하게 눌려요','힘을 줄수록 쭈우욱 늘어나요'],
+ 7:[.72,.35,.30,'탄탄하게 눌려요','쫄깃하게 버티며 늘어나요'],
+ 8:[.68,.45,.25,'단단하게 버텨요','힘껏 당겨야 조금씩 늘어나요'],
+ 9:[.60,.20,.60,'말랑하게 눌려요','얇은 피가 쫄깃하게 늘어나요'],
+ 10:[.72,.30,.35,'탄탄하게 눌려요','쫄깃하게 버티며 늘어나요'],
+ 11:[.65,.30,.40,'말랑하게 눌려요','쫄깃하게 늘어나요'],
+ 12:[.50,.30,.45,'탱글하게 눌려요','적당히 쫄깃하게 늘어나요'],
+ 13:[.60,.32,.40,'도톰하게 눌려요','쫄깃하게 늘어나요'],
+ 14:[.55,.12,.60,'촉촉하게 눌려요','말랑하게 늘어나요'],
+ 15:[.85,.08,.80,'말랑말랑 눌려요','촉촉하게 쭉 늘어나요'],
+ 16:[.75,.40,.35,'겉은 바삭, 속은 쫀득해요','쫄깃하게 당겨져요'],
+ 17:[.60,.45,.25,'겉이 단단하게 버텨요','바삭한 겉 때문에 조금만 늘어나요'],
+ 18:[.70,.42,.35,'쫀득하게 눌려요','묵직하게 당겨져요'],
+ 19:[.80,.12,.70,'말랑하게 눌려요','쫀득하게 늘어나요'],
+ 20:[.88,.20,.50,'쫀득하게 눌려요','차지게 쭉 늘어나요']};
+function feel(no){ const [chew,dry,soft,p1,p2]=TEX[no]||[.5,.3,.5,'말랑하게 눌려요','쫄깃하게 늘어나요'];
+  const elastic=chew*(1-dry);
+  return {chew,dry,soft,say:[p1,p2],
+    st:.05+.9*chew*(1-.6*dry),          // 최대로 늘어나는 정도
+    R:70+240*chew+130*dry,              // 그만큼 늘어나려면 얼마나 끌어야 하는지(클수록 힘이 듦)
+    fol:.30-.15*chew-.13*dry,           // 손을 따라 딸려오는 정도(무거울수록 덜 따라옴)
+    lag:.42-.24*chew-.16*dry,           // 손을 따라가는 속도(무거울수록 느리게 끌려옴)
+    sq:.02+.12*soft,                    // 누를 때 눌리는 정도
+    back:{dur:.4+.75*elastic, ease:`cubic-bezier(.2,${(1+1.6*elastic).toFixed(2)},.35,1)`}}; }
+function texWord(no){ const [c,d]=TEX[no]||[.5,.3]; const cw=c>.82?'아주 쫄깃하고':c>.6?'쫄깃하고':c>.35?'살짝 쫄깃하고':'포슬포슬하고';
+  const dw=d>.5?'건조한 편이에요':d>.3?'적당히 촉촉해요':'촉촉해요'; return cw+' '+dw; }
+const HINT='떡을 꾹 눌러 보고, 끌어당겨 보세요.';
+(function(){
+  const hero=$('#hero'), cap=$('#heroCap'); let st=null, raf=0, F=null, cur={x:0,y:0}, tgt={x:0,y:0}, pressed=false, said=0;
+  const setCap=(a,b)=>{ cap.innerHTML=a+(b?`<small>${b}</small>`:''); };
+  function render(){
+    const im=hero.firstChild; if(!im||!F) return;
+    const dx=cur.x, dy=cur.y, d=Math.hypot(dx,dy), ang=Math.atan2(dy,dx)*180/Math.PI, press=pressed?F.sq:0;
+    let jx=0, jy=0;
+    if(F.dry>.38 && d>F.R*.7){ const a=(F.dry-.38)*3.2*Math.min(1,(d-F.R*.7)/120); jx=(Math.random()-.5)*a; jy=(Math.random()-.5)*a; }  // 건조한 떡은 버티며 떨림
+    if(d<3){ im.style.transform=`translate(${jx}px,${jy}px) scale(${1+press*.7},${1-press})`; shadow(1+press*.7,0); return; }
+    const s=1+F.st*(1-Math.exp(-d/F.R));            // 끌수록 늘어나지만, 떡마다 한계와 무게가 다름
+    const p=1/Math.sqrt(s)*(1-press*.35);            // 직각으로는 가늘어짐(부피 유지)
+    const m=Math.min(d,320)*F.fol;                   // 손을 따라 딸려오는 거리
+    const tx=dx/d*m+jx, ty=dy/d*m+jy;
+    im.style.transform=`translate(${tx}px,${ty}px) rotate(${ang}deg) scale(${s},${p}) rotate(${-ang}deg)`;
+    const c=Math.abs(Math.cos(ang*Math.PI/180)), sn=Math.abs(Math.sin(ang*Math.PI/180)); shadow(c*s+sn*p, tx);
+    if(d>14 && said!==2){ said=2; setCap(F.say[1], F.st<.2?'잘 늘어나지 않는 떡이에요':'놓으면 다시 돌아와요'); }
+  }
+  function shadow(sx,tx){ hero.querySelectorAll('.shd').forEach(e=>{ e.style.transform=`translateX(${tx*.9}px) scaleX(${sx})`; }); const im=hero.firstChild; hero.querySelectorAll('img.sil').forEach(e=>{ e.style.transform=im.style.transform; }); }
+  function loop(){ const k=F.lag; cur.x+=(tgt.x-cur.x)*k; cur.y+=(tgt.y-cur.y)*k; render(); if(st) raf=requestAnimationFrame(loop); }
+  hero.addEventListener('pointerdown',e=>{ const im=hero.firstChild; if(!im) return; e.preventDefault(); document.body.classList.add('dragging'); try{getSelection().removeAllRanges();}catch(_){} hero.setPointerCapture(e.pointerId);
+    F=feel(S.cur); st={x:e.clientX,y:e.clientY,sc:stage.getBoundingClientRect().width/1920}; cur={x:0,y:0}; tgt={x:0,y:0}; pressed=true; said=1; hero.classList.add('drag');
+    im.style.transition='transform .12s ease-out'; hero.querySelectorAll('.shd').forEach(x=>x.style.transition='opacity .4s,transform .12s');
+    render(); setTimeout(()=>{ if(st){ im.style.transition='none'; hero.querySelectorAll('.shd').forEach(x=>x.style.transition='opacity .4s'); } },130);
+    setCap(F.say[0],'끌어서 당겨 보세요'); cancelAnimationFrame(raf); raf=requestAnimationFrame(loop); });
+  hero.addEventListener('pointermove',e=>{ if(!st) return; tgt={x:(e.clientX-st.x)/st.sc, y:(e.clientY-st.y)/st.sc}; });
+  const end=()=>{ document.body.classList.remove('dragging'); if(!st) return; st=null; cancelAnimationFrame(raf); pressed=false; hero.classList.remove('drag');
+    const im=hero.firstChild, b=(F||feel(S.cur)).back;
+    if(im){ im.style.transition=`transform ${b.dur}s ${b.ease}`; im.style.transform='none'; }
+    hero.querySelectorAll('.shd').forEach(x=>{ x.style.transition=`opacity .4s,transform ${b.dur}s ${b.ease}`; x.style.transform='none'; });
+    setCap(HINT, F&&F.chew>.6?'손을 떼면 탱글하게 돌아와요':'손을 떼면 천천히 제자리로 돌아와요'); };
+  hero.addEventListener('selectstart',e=>e.preventDefault()); hero.addEventListener('dragstart',e=>e.preventDefault());
+  hero.addEventListener('pointerup',end); hero.addEventListener('pointercancel',end); hero.addEventListener('lostpointercapture',end);
+  window.__heroHint=()=>setCap(HINT, texWord(S.cur));
+})();
+$('#dBack').onclick=goBack;
+function goBack(){
+  if(S.back==='map'){ S.nav=1; setView('map'); buildTabs(); renderMap(); }
+  else{ if(S.nav===1) S.nav=0; setView('desk'); buildTabs(); renderDesk(); }
+}
+$('#dBtn').onclick=()=>openMake(S.cur);
+
+/* ───────── 떡 만들기 (한지) ───────── */
+const METHODS=[['찌는 떡','찌기'],['치는 떡','치기'],['빚는 떡','빚기'],['지지는 떡','지지기'],['삶는 떡','삶기']];
+/* ───────── 떡 만들기: 단계별 2D 일러스트 애니메이션 ─────────
+   손그림 외곽선 + 플랫 컬러 + 한 겹 그림자 톤으로 통일한 스타일 */
+const MK=(()=>{
+const NS='http://www.w3.org/2000/svg';
+const E=(t,a,p)=>{ const e=document.createElementNS(NS,t); for(const k in a) e.setAttribute(k,a[k]);
+  /* 외곽선을 전체적으로 조금 더 두껍게: 작은 알갱이는 덜, 나머지는 1.35배(최소 3.4) */
+  if(a&&a.stroke===INK&&t!=='text'){ const w=parseFloat(a['stroke-width']!=null?a['stroke-width']:1); if(w>0){ const small=(t==='circle'&&+a.r<8)||(t==='ellipse'&&+a.rx<10); e.setAttribute('stroke-width',small?Math.max(w*1.2,2.2):Math.max(w*1.35,3.4)); } }
+  if(p) p.appendChild(e); return e; };
+const G=(p,x=0,y=0)=>E('g',{transform:`translate(${x},${y})`},p);
+const O=(p,x=0,y=0)=>E('g',{},G(p,x,y));                       // 움직이는 그룹(원점 기준)
+const A=(e,kf,o)=>e.animate(kf,Object.assign({duration:800,fill:'both',easing:'ease-in-out'},o||{}));
+const f1=n=>Math.round(n*10)/10;
+const INK='#43302a', SKIN='#f1c9a3', SKIN2='#dca57c', WOOD='#cf9a5e', WOOD2='#9a6a3c', CLAY='#cf8460', CLAY2='#a15c3d', POT='#7a5a4d', POT2='#54392f',
+      FLOUR='#fcf4df', CREAM='#f1e5c8', WATER='#a8d4d8', STEEL='#c3c9ca', STEEL2='#98a0a2', SHADOW='#dcc08a', OIL='#f0c75a';
+const mix=(a,b,t)=>{ const f=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)); const x=f(a),y=f(b); return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join(''); };
+const lighter=(c,t=.35)=>mix(c,'#ffffff',t), darker=(c,t=.2)=>mix(c,'#3a1f12',t);
+
+const LOOK={
+1:{dough:'#fbf6ea',shape:'block'},
+2:{dough:'#f6ead6',fill:'#7b2f2a',layers:['#9a3c33','#f8eedb','#9a3c33','#f8eedb','#9a3c33'],shape:'block',stripe:1},
+3:{dough:'#f6e2e2',layers:['#f4b9b9','#f7e3a6','#bfe0b4','#bcd7ee','#d9c3ea'],shape:'block',stripe:1},
+4:{dough:'#f6efe0',shape:'dome',seed:'#2b2623'},
+5:{dough:'#f3e7d3',coat:'#4a3f3a',nuts:['#b7413a','#c9a15a','#7b8f4a'],shape:'block',coated:1},
+6:{dough:'#f5ebd6',coat:'#dba95c',shape:'cubes'},
+7:{dough:'#faf6ee',pattern:'seal',shape:'slices'},
+8:{dough:'#fbf8ef',shape:'sticks'},
+9:{dough:'#bddab0',fill:'#6a2d28',shape:'crescent',pattern:'edge'},
+10:{dough:'#7f8a4b',pattern:'wheel',shape:'disc'},
+11:{dough:'#f5c9d1',shape:'oval'},
+12:{dough:'#f3eedd',fill:'#6b3a2c',shape:'crescent',leaf:'#6f9150',pine:1,layers:['#f3eedd']},
+13:{dough:'#f4c8c3',fill:'#6a2d28',pattern:'flower',petals:['#fbe6e3','#f7d3cf','#fbe6e3'],shape:'disc'},
+14:{dough:'#f0e4cc',fill:'#6a2d28',leaf:'#5f8a45',shape:'leafwrap'},
+15:{dough:'#fcf6ec',fill:'#f3e9dc',fruit:'#d94a40',shape:'daifuku'},
+16:{dough:'#f8f1e0',brown:'#d9a860',petals:['#f09aa6','#f6bcc4','#e98c9d'],shape:'disc',fried:1,petal:1},
+17:{dough:'#f1dcb3',brown:'#c0803a',gloss:'#8e4a17',shape:'disc',fried:1},
+18:{dough:'#d9937e',brown:'#b0654a',fill:'#5b2a26',shape:'crescent',fried:1},
+19:{dough:'#c98767',coat:'#d9a867',shape:'balls'},
+20:{dough:'#b3c07f',coat:'#6b3430',fill:'#6a2d28',shape:'balls'}};
+const PLATE={dark:['#4a3a34','#30241f'],green:['#9bab8f','#7f9073'],beige:['#e9dcc5','#d3c3a6'],ivory:['#f6f0e3','#e1d7c2']};
+
+/* 떡별 단계 → 장면 (장면이름 또는 [이름,옵션]) */
+const PLAN={
+1:[['mill','sift'],[['sprinkle',{sugar:1}]],[['layer',{flat:1}]],['steam'],['done']],
+2:[[['boil',{beans:1}],'mash'],[['sprinkle',{sugar:1}]],['layer'],['steam'],['done']],
+3:[['divide'],['color'],['layer'],['steam'],['done']],
+4:[[['mix',{makgeolli:1}]],['ferment'],[['pour',{garnish:1}]],[['steam',{items:'dome'}]],['done']],
+5:[[['mix',{bits:1}]],[['steam',{items:'bits'}]],['mold'],['cut'],['done']],
+6:[[['steam',{grains:1}]],['pound'],[['cut',{bed:1}]],['coat'],['done']],
+7:[['mill','steam'],['pound'],['rope','stamp'],['cut','brush'],['done']],
+8:[['mill','steam'],['pound'],['rope'],['cool'],['done']],
+9:[[['steam',{white:1}],['pound',{tint:1}]],['roll'],['foldfill'],['cupcut'],['done']],
+10:[[['mix',{herb:1}],'steam'],['pound',['shape',{flat:1}]],['stamp'],['brush'],['done']],
+11:[['color','steam'],['pound','rope'],[['shape',{oval:1}]],['brush'],['done']],
+12:[['knead'],['pinch'],[['layer',{pine:1}]],[['steam',{items:'pine'}],'brush'],['done']],
+13:[[['fill',{flat:1}]],[['garnish',{flower:1}]],['stamp'],['done']],
+14:[[['fill',{flat:1}]],['wrap'],[['steam',{items:'leaf'}]],['done']],
+15:[['knead','roll'],[['fill',{fruit:1}]],['shape'],['done']],
+16:[['knead',['shape',{flat:1}]],['fry'],[['fry',{flip:1,petals:1}]],[['brush',{honey:1}]],['done']],
+17:[[['knead',{makgeolli:1}]],[['shape',{flat:1}]],['fry'],[['brush',{dip:1}]],[['garnish',{nuts:1}]],['done']],
+18:[['knead'],[['fry',{spread:1}]],[['fry',{fill:1}]],[['fry',{fold:1}]],['done']],
+19:[['knead'],['shape'],[['boil',{scoop:1}]],['coat'],['done']],
+20:[['knead'],[['fill',{ball:1}]],[['boil',{scoop:1}]],['coat'],['done']]
+};
+const norm=sp=>sp.map(x=>typeof x==='string'?[x,{}]:(Array.isArray(x)?[x[0],x[1]||{}]:x));
+
+/* ───── 손그림 도형 도우미 ───── */
+let SALT=1, CID=0;
+const nz=(i,k)=>{ const x=Math.sin(i*127.1+k*311.7)*43758.5453; return x-Math.floor(x)-.5; };
+function smooth(pts){ const n=pts.length; let d=`M${f1(pts[0][0])} ${f1(pts[0][1])}`;
+  for(let i=0;i<n;i++){ const p0=pts[(i-1+n)%n],p1=pts[i],p2=pts[(i+1)%n],p3=pts[(i+2)%n];
+    d+=`C${f1(p1[0]+(p2[0]-p0[0])/6)} ${f1(p1[1]+(p2[1]-p0[1])/6)} ${f1(p2[0]-(p3[0]-p1[0])/6)} ${f1(p2[1]-(p3[1]-p1[1])/6)} ${f1(p2[0])} ${f1(p2[1])}`; }
+  return d+'Z'; }
+const ell=(cx,cy,rx,ry,j=1.3,s,n=18)=>{ s=s||++SALT; return smooth(Array.from({length:n},(_,i)=>{ const a=i/n*6.2832; return [cx+Math.cos(a)*rx+nz(i,s)*2*j, cy+Math.sin(a)*ry+nz(i,s+9)*2*j]; })); };
+const sq=(cx,cy,w,h,e=5,j=1.1,s,n=32)=>{ s=s||++SALT; const k=x=>Math.sign(x)*Math.pow(Math.abs(x),2/e); return smooth(Array.from({length:n},(_,i)=>{ const a=i/n*6.2832; return [cx+k(Math.cos(a))*w/2+nz(i,s)*2*j, cy+k(Math.sin(a))*h/2+nz(i,s+9)*2*j]; })); };
+const rp=(pts,r=8,j=.7,s)=>{ s=s||++SALT; const n=pts.length, P=pts.map((p,i)=>[p[0]+nz(i,s)*2*j,p[1]+nz(i,s+5)*2*j]); let d='';
+  for(let i=0;i<n;i++){ const p=P[i],a=P[(i-1+n)%n],b=P[(i+1)%n]; const da=Math.hypot(a[0]-p[0],a[1]-p[1])||1, db=Math.hypot(b[0]-p[0],b[1]-p[1])||1; const ra=Math.min(r,da/2), rb=Math.min(r,db/2);
+    d+=`${i?'L':'M'}${f1(p[0]+(a[0]-p[0])*ra/da)} ${f1(p[1]+(a[1]-p[1])*ra/da)}Q${f1(p[0])} ${f1(p[1])} ${f1(p[0]+(b[0]-p[0])*rb/db)} ${f1(p[1]+(b[1]-p[1])*rb/db)}`; } return d+'Z'; };
+const wl=(x1,y1,x2,y2,w=2.2,s)=>{ s=s||++SALT; const mx=(x1+x2)/2+nz(1,s)*2*w, my=(y1+y2)/2+nz(2,s)*2*w; return `M${f1(x1)} ${f1(y1)}Q${f1(mx)} ${f1(my)} ${f1(x2)} ${f1(y2)}`; };
+const STK={'stroke':INK,'stroke-width':4,'stroke-linejoin':'round','stroke-linecap':'round'};
+/* 외곽선 + 한 겹 그림자 도형. o.sh=그림자색, o.dx/dy=빛이 비껴가는 방향 */
+function shp(p,d,fill,o){ o=o||{}; const sw=o.sw||4;
+  if(o.sh){ const id='k'+(++CID); const cp=E('clipPath',{id},p); E('path',{d},cp); E('path',{d,fill:o.sh},p);
+    const gg=E('g',{'clip-path':`url(#${id})`},p); E('path',{d,fill,transform:`translate(${o.dx==null?-8:o.dx},${o.dy==null?-9:o.dy})`},gg);
+    return E('path',{d,fill:'none',stroke:INK,'stroke-width':sw,'stroke-linejoin':'round','stroke-linecap':'round'},p); }
+  return E('path',{d,fill:fill||'none',stroke:o.nostroke?'none':INK,'stroke-width':sw,'stroke-linejoin':'round','stroke-linecap':'round'},p); }
+const line=(p,d,col,w)=>E('path',{d,fill:'none',stroke:col||INK,'stroke-width':w||3,'stroke-linecap':'round','stroke-linejoin':'round'},p);
+const hl=(p,d,col)=>line(p,d,col||'#fffaf0',4.5);                  // 하이라이트 획
+const gs=(p,cx,cy,rx,ry)=>E('ellipse',{cx,cy,rx,ry,fill:SHADOW},p);  // 바닥 그림자(불투명 플랫)
+const dot=(p,x,y,r,c,s)=>E('circle',{cx:x,cy:y,r,fill:c,stroke:s||'none','stroke-width':s?1.5:0},p);
+const txt=(p,x,y,s,size,fill,sw,rot)=>{ const t=E('text',{x,y,'text-anchor':'middle','font-size':size,'font-weight':900,fill,stroke:INK,'stroke-width':sw||0,'stroke-linejoin':'round','paint-order':'stroke','font-family':'inherit',transform:rot?`rotate(${rot} ${x} ${y})`:''},p); t.textContent=s; return t; };
+
+/* rAF 트윈(경로를 매 프레임 다시 그리는 장면용) */
+const TW=[]; let CURH=null; const ease=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+function tw(dur,delay,fn){ const o={dead:false,h:CURH}, t0=performance.now()+delay; fn(0);
+  const step=now=>{ if(o.dead) return; let k=(now-t0)/dur; if(k<0){ o.id=requestAnimationFrame(step); return; } if(k>1) k=1; fn(k); if(k<1) o.id=requestAnimationFrame(step); };
+  o.id=requestAnimationFrame(step); TW.push(o); return o; }
+function killTW(h){ for(let i=TW.length-1;i>=0;i--){ const o=TW[i]; if(!h||o.h===h){ o.dead=true; cancelAnimationFrame(o.id); TW.splice(i,1); } } }
+
+/* ───── 공통 부품 ───── */
+const sparkle=(g,x,y,s,delay)=>{ const o=O(g,x,y); E('path',{d:'M0 -24 Q4 -4 24 0 Q4 4 0 24 Q-4 4 -24 0 Q-4 -4 0 -24Z',fill:'#ffe08a',stroke:INK,'stroke-width':3,'stroke-linejoin':'round'},o);
+  A(o,[{transform:'scale(0) rotate(0deg)',opacity:0},{transform:`scale(${s}) rotate(40deg)`,opacity:1,offset:.5},{transform:'scale(0) rotate(90deg)',opacity:0}],{duration:1700,delay,iterations:Infinity}); };
+const wisps=(g,x,y,n,spread,col)=>{ for(let i=0;i<n;i++){ const o=O(g,x+(i-(n-1)/2)*spread,y);
+  line(o,'M0 0C-16 -22 16 -40 0 -64C-14 -84 12 -100 0 -124',col||'#cdb98f',7);
+  A(o,[{transform:'translate(0px,30px) scale(.7)',opacity:0},{transform:'translate(0px,-10px) scale(1)',opacity:.95,offset:.4},{transform:'translate(0px,-60px) scale(1.1)',opacity:0}],{duration:2600,delay:i*700,iterations:Infinity,easing:'ease-out'}); } };
+const board=(g,y=500,w=620)=>{ const x0=510-w/2, x1=510+w/2; gs(g,510,y+58,w/2+10,17);
+  shp(g,rp([[x0,y+10],[x1,y+10],[x1,y+46],[x0,y+46]],9),WOOD2,{sh:darker(WOOD2,.16),dx:-6,dy:-8});
+  shp(g,rp([[x0+8,y-8],[x1-8,y-8],[x1,y+14],[x0,y+14]],9),WOOD,{sh:darker(WOOD,.1),dx:-6,dy:-6});
+  for(let i=0;i<4;i++) line(g,wl(x0+60+i*120,y+2,x0+110+i*120,y+4,1.5),darker(WOOD,.25),2.5); line(g,wl(x0+30,y+28,x1-30,y+28,1.5),darker(WOOD2,.3),2.5); };
+const hand=(p)=>{ const sl=E('g',{},p);
+  shp(sl,rp([[-40,40],[40,40],[46,118],[-46,118]],12),'#f4ecdc',{sh:'#ddd0b4',dx:-6,dy:-5});
+  line(sl,'M-42 58H42','#ddd0b4',4);
+  shp(p,ell(-44,2,14,30,.4),SKIN,{sw:3.4}).setAttribute('transform','rotate(-24 -44 2)');
+  shp(p,'M-38 34L-40 -36Q-40 -62 -18 -62L18 -62Q40 -62 40 -36L38 34Q36 52 0 52Q-36 52 -38 34Z',SKIN,{sh:SKIN2,dx:-6,dy:-6});
+  [-13,13].forEach(x=>line(p,`M${x} -60V-30`,SKIN2,3.4)); line(p,'M0 -62V-34',SKIN2,3.4); };
+const bowl=(g,x,y,sc,content)=>{ const b=G(g,x,y); const s=E('g',{transform:`scale(${sc})`},b);
+  gs(s,0,118,150,15);
+  shp(s,rp([[-60,100],[60,100],[64,124],[-64,124]],7),'#e6d3ad',{sw:3.4});
+  shp(s,'M-152 -4C-152 74 -88 112 0 112C88 112 152 74 152 -4Z','#f8f0df',{sh:'#e5d6b6',dx:-9,dy:-10});
+  E('path',{d:'M-142 36Q0 74 142 36',fill:'none',stroke:CLAY,'stroke-width':6,'stroke-linecap':'round'},s);
+  shp(s,ell(0,-4,154,26,1),'#fbf5e6',{sh:'#e5d6b6',dx:0,dy:-5});
+  const inner=E('g',{},s); shp(inner,ell(0,0,136,18,.9),'#d8c69c',{sw:2.4}); const c=E('g',{},s); if(content) content(c); return {root:b,s,c}; };
+const kettle=(g,x=780,y=150)=>{ const k=O(g,x,y); shp(k,'M-70 -10C-76 50 -60 80 -30 80L46 80C80 80 86 50 80 -10Z','#9fc0cf',{sh:'#7ea3b4',dx:-8,dy:-8}); shp(k,ell(5,-10,76,14,.8),'#bcd6e1',{sw:3.4});
+  shp(k,'M-70 12L-118 -26L-108 -36L-60 -8Z','#9fc0cf',{sw:3.4}); line(k,'M-60 -12C-30 -96 60 -96 74 -12',INK,7); shp(k,rp([[-6,-58],[18,-58],[18,-44],[-6,-44]],5),WOOD2,{sw:3}); return k; };
+
+/* ───── 입체감 있는 둥근 떡 도형 ───── */
+function puck(q,cx,cy,rx,ry,h,top,side,o){ o=o||{};
+  shp(q,`M${cx-rx} ${cy}L${cx-rx} ${cy+h}A${rx} ${ry} 0 0 0 ${cx+rx} ${cy+h}L${cx+rx} ${cy}Z`,side,{sh:darker(side,.14),dx:-8,dy:-6});
+  return shp(q,ell(cx,cy,rx,ry,1),top,{sh:o.sh||darker(top,.08),dx:-7,dy:-7}); }
+function ball(q,cx,cy,r,fill,o){ o=o||{}; shp(q,ell(cx,cy,r,r*.97,1.1),fill,{sh:o.sh||darker(fill,.16),dx:-9,dy:-9});
+  if(o.shine!==0) hl(q,`M${cx-r*.55} ${cy-r*.2}Q${cx-r*.4} ${cy-r*.62} ${cx-r*.05} ${cy-r*.7}`,lighter(fill,.65)); }
+
+/* ───── 완성된 떡 ───── */
+function piece(g,L,x,y,s,o){ o=o||{}; const p=G(g,x,y), q=E('g',{transform:`scale(${s})`},p); const d=L.dough, dl=lighter(d,.5), dd=darker(d,.16);
+  const sh=o.shape||L.shape; const sdw=(rx,yy)=>gs(q,0,yy,rx,rx*.14);
+  if(sh==='block'){ sdw(150,68);
+    const cols=L.stripe?L.layers:[L.coated?L.coat:d]; const n=cols.length, h=72/n;
+    const body=rp([[-112,-10],[112,-10],[112,62],[-112,62]],6);
+    cols.forEach((c,i)=>E('rect',{x:-112,y:-10+i*h,width:224,height:h+.5,fill:c},q));
+    shp(q,rp([[112,-10],[144,-48],[144,14],[112,62]],5),'none',{sw:4});
+    cols.forEach((c,i)=>E('path',{d:`M112 ${-10+i*h}L144 ${-48+i*h}L144 ${-48+(i+1)*h}L112 ${-10+(i+1)*h}Z`,fill:darker(c,.12)},q));
+    shp(q,rp([[-112,-10],[-80,-48],[144,-48],[112,-10]],5),L.coated?lighter(L.coat,.18):lighter(cols[cols.length-1],.35),{sw:4});
+    shp(q,body,'none'); shp(q,rp([[112,-10],[144,-48],[144,14],[112,62]],5),'none');
+    if(L.stripe) cols.forEach((c,i)=>{ if(i) line(q,`M-112 ${-10+i*h}H112`,INK,2.4); });
+    else hl(q,'M-90 4H-30',L.coated?'#8c7d74':'#ffffff');
+    if(L.coated) (L.nuts||[]).forEach((c,i)=>[[-76,24],[-8,44],[58,10],[-34,0],[84,40],[22,28]].forEach(([a,b],j)=>{ if((i+j)%3===0) E('ellipse',{cx:a,cy:b,rx:10,ry:6.5,fill:c,stroke:INK,'stroke-width':2.2,transform:`rotate(${i*30+j*20} ${a} ${b})`},q); }));
+  } else if(sh==='dome'){ sdw(140,64);
+    shp(q,'M-122 62C-130 6-96 -52 0 -58C96 -52 130 6 122 62Z',d,{sh:dd,dx:-10,dy:-10});
+    line(q,'M-116 40Q0 50 116 40',dd,3); hl(q,'M-92 -4Q-64 -34 -24 -44');
+    [[-30,-40,-.35],[10,-50,.4]].forEach(([a,b,r])=>E('rect',{x:a-14,y:b-4,width:28,height:8,rx:4,fill:'#b33a2e',stroke:INK,'stroke-width':2,transform:`rotate(${r*57} ${a} ${b})`},q));
+    [[-6,-28],[30,-36],[-44,-24]].forEach(([a,b],i)=>dot(q,a,b,i?5:6.5,L.seed||'#2b2623'));
+  } else if(sh==='cubes'){ sdw(150,70);
+    [[-66,24],[66,24],[0,-36]].forEach(([a,b])=>{ shp(q,sq(a,b,104,92,6,1.2),L.coat,{sh:darker(L.coat,.16),dx:-8,dy:-8}); hl(q,`M${a-36} ${b-28}H${a-6}`,lighter(L.coat,.5));
+      for(let i=0;i<8;i++) dot(q,a-36+((i*37)%72),b-26+((i*23)%58),2.6,darker(L.coat,.3)); }); }
+  else if(sh==='slices'){ sdw(160,60);
+    [[-70,10],[72,26]].forEach(([a,b])=>{ shp(q,sq(a,b+12,150,74,7,1),dd); shp(q,sq(a,b,150,74,7,1),d,{sh:darker(d,.07),dx:-6,dy:-6}); [-34,-22,22,34].forEach(xx=>line(q,`M${a+xx} ${b-22}v40`,darker(d,.3),3.4)); [-10,0,10].forEach(xx=>dot(q,a+xx,b-2,3.4,darker(d,.3))); }); }
+  else if(sh==='sticks'){ sdw(165,72);
+    [[0,36],[0,-12],[0,-60]].forEach(([a,b])=>{ shp(q,sq(0,b,300,50,8,1.2),d,{sh:dd,dx:-6,dy:-8}); hl(q,`M-120 ${b-10}H-30`); shp(q,ell(148,b,12,25,.6),lighter(d,.4),{sw:3}); }); }
+  else if(sh==='crescent'){ sdw(150,66);
+    const base=L.fried?L.dough:d, top=L.fried?L.brown:d;
+    shp(q,'M-128 36L-128 54Q0 82 128 54L128 36Z',darker(base,.16),{sw:4});
+    shp(q,'M-128 36A128 108 0 0 1 128 36Q0 56-128 36Z',top,{sh:darker(top,.1),dx:-8,dy:-6});
+    if(L.pine) [[-86,56],[-36,66],[34,66],[84,56]].forEach(([a,b],i)=>line(q,`M${a} ${b}l${i%2?-34:34} -30`,L.leaf,7));
+    for(let i=1;i<14;i++){ const a=Math.PI*i/14; const px=-Math.cos(a)*118, py=36-Math.sin(a)*96*.92; line(q,`M${px} ${py}l${Math.cos(a)*-9} ${-Math.sin(a)*-9}`,darker(top,.32),3); }
+    hl(q,'M-80 12Q-52 -40 8 -52',lighter(top,.6));
+  } else if(sh==='disc'){ sdw(158,58);
+    const dc=L.fried?L.brown:d; puck(q,0,6,138,62,26,dc,L.fried?darker(L.brown,.1):dd); shp(q,ell(0,6,116,48,.8),lighter(dc,.1),{sw:2.4});
+    if(L.petal) (L.petals||[]).forEach((c,i)=>[[-52,-4],[34,14],[-8,24]].forEach(([a,b],j)=>{ if((i+j)%2===0||i===0) E('ellipse',{cx:a+i*14,cy:b-i*6,rx:17,ry:9,fill:c,stroke:INK,'stroke-width':2.2,transform:`rotate(${i*40+j*30} ${a} ${b})`},q); }));
+    if(L.pattern==='wheel'){ shp(q,ell(0,6,74,32,.8),'none',{sw:3}); for(let i=0;i<8;i++){ const a=i*Math.PI/4; line(q,`M0 6L${Math.cos(a)*74} ${6+Math.sin(a)*32}`,darker(dc,.45),3);} dot(q,0,6,10,darker(dc,.45)); }
+    if(L.pattern==='flower'){ for(let i=0;i<6;i++){ const a=i*Math.PI/3; shp(q,ell(Math.cos(a)*40,6+Math.sin(a)*18,26,13,.6),L.petals[i%2],{sw:2.6}); } dot(q,0,6,12,'#e9b55c',INK); }
+    if(L.gloss) hl(q,'M-64 -6Q-30 -22 20 -20','#ffe9c0');
+  } else if(sh==='oval'){ sdw(160,62);
+    [[-92,20],[92,20],[0,-26]].forEach(([a,b])=>{ puck(q,a,b,78,48,28,d,dd); line(q,`M${a-20} ${b-14}Q${a} ${b-4} ${a+22} ${b-14}`,darker(d,.3),3); }); }
+  else if(sh==='balls'){ sdw(160,68);
+    [[-72,26],[72,26],[0,-30]].forEach(([a,b],i)=>{ const c=L.coat||d; ball(q,a,b,62,c); for(let k=0;k<12;k++){ const t=k*2.399+i, r=Math.sqrt(k/12)*48; dot(q,a+Math.cos(t)*r,b+Math.sin(t)*r,3.2,darker(c,.28)); } }); }
+  else if(sh==='leafwrap'){ sdw(160,62);
+    [[-70,18],[76,24]].forEach(([a,b],i)=>{ shp(q,ell(a,b,98,60,1.4),L.leaf,{sh:darker(L.leaf,.18),dx:-9,dy:-9}); line(q,`M${a-92} ${b}Q${a} ${b-12} ${a+92} ${b}`,darker(L.leaf,.4),3.6);
+      for(let k=-3;k<=3;k++) if(k) line(q,`M${a+k*24} ${b-2}l${k>0?16:-16} -24M${a+k*24} ${b}l${k>0?16:-16} 24`,darker(L.leaf,.3),2.8);
+      if(i===0) shp(q,ell(a+96,b+2,13,21,.6),d,{sw:3}); }); }
+  else if(sh==='daifuku'){ sdw(120,72);
+    ball(q,0,8,90,d,{sh:darker(d,.12),shine:0}); hl(q,'M-60 -22Q-44 -52 -10 -62','#fff');
+    shp(q,'M-36 -60C-36 -88 36 -88 36 -60C36 -30 10 -4 0 4C-10 -4 -36 -30 -36 -60Z',L.fruit,{sh:darker(L.fruit,.2),dx:-6,dy:-6});
+    [[-12,-52],[10,-56],[0,-34],[-16,-30],[18,-34]].forEach(([a,b])=>E('ellipse',{cx:a,cy:b,rx:2.4,ry:3.6,fill:'#f7d98c'},q));
+    shp(q,'M-26 -76l26 10 26 -10-8 -14-18 6-18 -6Z','#6d9650',{sw:3}); }
+  return p; }
+
+/* 매 프레임 다시 그리는 도형 */
+const domeD=(w,h,s=3)=>{ const pts=[]; for(let i=0;i<=10;i++){ const a=Math.PI*i/10; pts.push([-Math.cos(a)*w+nz(i,s)*2.4,-Math.sin(a)*h+nz(i,s+4)*2.4]); } pts.push([w*.55,5],[0,7],[-w*.55,5]); return smooth(pts); };
+function ballM(p,fill,seed){ const sh=E('path',Object.assign({fill:darker(fill,.16)},STK),p), top=E('path',Object.assign({fill},STK),p), hi=line(p,'',lighter(fill,.65),4.5);
+  return (rx,ry,x=0,y=0)=>{ sh.setAttribute('d',ell(x,y+5,rx,ry,1,seed)); top.setAttribute('d',ell(x,y,rx,ry,1,seed)); hi.setAttribute('d',`M${f1(x-rx*.55)} ${f1(y-ry*.18)}Q${f1(x-rx*.4)} ${f1(y-ry*.6)} ${f1(x-rx*.05)} ${f1(y-ry*.68)}`); }; }
+function puckM(p,top,side,seed){ const sd=E('path',Object.assign({fill:side},STK),p), tp=E('path',Object.assign({fill:top},STK),p);
+  return (rx,ry,h,x=0,y=0)=>{ sd.setAttribute('d',`M${x-rx} ${y}L${x-rx} ${y+h}A${rx} ${f1(ry)} 0 0 0 ${x+rx} ${y+h}L${x+rx} ${y}Z`); tp.setAttribute('d',ell(x,y,rx,ry,.9,seed)); }; }
+const lerp=(a,b,t)=>a+(b-a)*t;
+const pile=(p,c,x,w,h,sh)=>shp(p,`M${x-w} 6C${x-w*.7} 0 ${x-w*.4} ${-h*.5} ${x-w*.2} ${-h*.9}C${x-w*.05} ${-h*1.1} ${x+w*.05} ${-h*1.1} ${x+w*.2} ${-h*.9}C${x+w*.4} ${-h*.5} ${x+w*.7} 0 ${x+w} 6Z`,c,{sh:sh||darker(c,.12),dx:-10,dy:-8});
+
+/* ───── 장면들 ───── */
+const SC={};
+SC.sift=(g,L)=>{ board(g,500,560);
+  const mp=O(g,510,498); pile(mp,FLOUR,0,170,100,'#e8dcbd'); A(mp,[{transform:'scale(.15)'},{transform:'scale(1)'}],{duration:3600,easing:'ease-out'});
+  const sv=O(g,510,196); shp(sv,rp([[-132,6],[132,6],[116,46],[-116,46]],8),'#ead9b6',{sh:'#d7c299',dx:-7,dy:-6}); for(let i=-5;i<=5;i++) line(sv,`M${i*21} 14v26`,'#bba577',2);
+  shp(sv,ell(0,46,116,13,.7),'#e2cfa5',{sw:3}); shp(sv,ell(0,-4,152,24,.9),WOOD,{sh:WOOD2,dx:-8,dy:-7}); shp(sv,ell(0,-4,132,16,.8),FLOUR,{sw:2.6}); pile(sv,FLOUR,0,100,26,'#e8dcbd').setAttribute('transform','translate(0,-8)');
+  A(sv,[{transform:'translate(-18px,0px) rotate(-2deg)'},{transform:'translate(18px,0px) rotate(2deg)'}],{duration:260,iterations:Infinity,direction:'alternate',easing:'linear'});
+  for(let i=0;i<16;i++){ const x=-110+((i*53)%220), c=O(g,510+x*.8,240); dot(c,0,0,4+(i%3),FLOUR,'#bba577');
+    A(c,[{transform:'translate(0px,0px)',opacity:0},{opacity:1,offset:.12},{transform:`translate(${-x*.5}px,235px)`,opacity:1,offset:.88},{transform:`translate(${-x*.5}px,250px)`,opacity:0}],{duration:1150,delay:(i*173)%1100,iterations:Infinity,easing:'ease-in'}); }
+  return 3800; };
+
+
+SC.ferment=(g,L)=>{ const B=bowl(g,510,390,1,c=>{ const d=E('g',{},c); const sh=E('path',Object.assign({fill:darker(L.dough,.12)},STK),d), tp=E('path',Object.assign({fill:L.dough},STK),d), hi=line(d,'M-80 -48Q-52 -76 -14 -82',lighter(L.dough,.7),4.5);
+    tw(3200,0,k=>{ const h=96*(.22+.78*ease(k)); tp.setAttribute('d',domeD(140,h,5)); sh.setAttribute('d',domeD(140,h,5)); sh.setAttribute('transform','translate(0,5)'); hi.setAttribute('d',`M-84 ${-h*.5}Q-52 ${-h*.82} -14 ${-h*.88}`); });
+    for(let i=0;i<7;i++){ const b=O(c,-100+i*33,-30); E('circle',{r:6+(i%3)*3,fill:'none',stroke:INK,'stroke-width':2.4},b); A(b,[{transform:'translate(0px,10px) scale(.4)',opacity:0},{opacity:1,offset:.4},{transform:`translate(0px,${-60-i%3*14}px) scale(1.2)`,opacity:0}],{duration:1500,delay:900+i*330,iterations:Infinity}); } });
+  for(let i=0;i<3;i++){ const w=O(g,380+i*130,190); line(w,'M-26 0q13 -16 26 0t26 0','#e0903c',7); A(w,[{transform:'translateY(18px)',opacity:0},{transform:'translateY(-18px)',opacity:.95,offset:.5},{transform:'translateY(-48px)',opacity:0}],{duration:2000,delay:i*420,iterations:Infinity}); }
+  const sun=O(g,800,140); for(let i=0;i<8;i++) shp(sun,rp([[-6,-60],[6,-60],[6,-46],[-6,-46]],4),'#f4c35a',{sw:3}).setAttribute('transform',`rotate(${i*45})`); shp(sun,ell(0,0,34,34,.6),'#f7cf63',{sh:'#eeb040',dx:-6,dy:-6}); A(sun,[{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:9000,iterations:Infinity,easing:'linear'});
+  return 3400; };
+
+SC.color=(g,L)=>{ const cols=(L.layers&&L.layers.length>1&&!L.layers.every(c=>c===L.layers[0]))?L.layers.slice(0,3):[L.dough]; const n=cols.length, sp=300;
+  cols.forEach((c,i)=>{ const x=510+(i-(n-1)/2)*sp; bowl(g,x,410,.62,cc=>{ shp(cc,ell(0,0,128,16,.8),FLOUR,{nostroke:1}); const o2=E('g',{},cc); shp(o2,ell(0,0,128,16,.8),c,{nostroke:1}); A(o2,[{opacity:0},{opacity:1}],{duration:2200,delay:900+i*300}); });
+    const bt=O(g,x,200); shp(bt,rp([[-14,-72],[14,-72],[14,-52],[-14,-52]],5),WOOD2,{sw:3}); shp(bt,sq(0,-12,50,70,6,.8),'#efe4cc',{sh:'#d9c9a2',dx:-6,dy:-6}); shp(bt,sq(0,-6,26,34,6,.6),c,{sw:2.6});
+    A(bt,[{transform:'translateY(-60px)',opacity:0},{transform:'translateY(0px)',opacity:1,offset:.2},{transform:'translateY(0px)',opacity:1,offset:.9},{transform:'translateY(-60px)',opacity:0}],{duration:2800,delay:i*300});
+    for(let k=0;k<3;k++){ const d=O(g,x,236); shp(d,'M0 -16Q14 6 0 16Q-14 6 0 -16Z',c,{sw:2.4}); A(d,[{transform:'translateY(-4px) scale(.5)',opacity:0},{opacity:1,offset:.2},{transform:'translateY(160px) scale(1)',opacity:1,offset:.88},{transform:'translateY(166px) scale(1)',opacity:0}],{duration:760,delay:500+i*300+k*420,easing:'ease-in'}); } });
+  return 3200; };
+
+SC.divide=(g,L)=>{ bowl(g,300,350,.9,c=>{ shp(c,ell(0,0,128,16,.8),FLOUR,{nostroke:1}); });
+  [0,1,2].forEach(i=>{ const x=640+i*140, y=484-i%2*64; bowl(g,x,y,.42,c=>{ shp(c,ell(0,0,128,16,.8),'#e6d6b0',{nostroke:1}); }); const d=O(g,300,310); ball(d,0,0,24,FLOUR,{sh:'#e7dabb'});
+    A(d,[{transform:'translate(0px,0px) scale(.6)',opacity:0},{opacity:1,offset:.15},{transform:`translate(${(x-300)*.5}px,-150px) scale(1)`,offset:.55},{transform:`translate(${x-300}px,${y-310-4}px) scale(1)`,opacity:1,offset:.9},{transform:`translate(${x-300}px,${y-310-4}px) scale(1)`,opacity:1}],{duration:1500,delay:i*700,easing:'ease-in-out'}); });
+  return 3400; };
+
+
+
+
+
+SC.roll=(g,L)=>{ gs(g,510,500,200,22); const dg=G(g,510,400); const up=puckM(dg,L.dough,darker(L.dough,.16),41); const hi=line(dg,'',lighter(L.dough,.7),4.5);
+  tw(3200,0,k=>{ const e=ease(k), r=70+112*e; up(r,r*.5,lerp(26,12,e),0,0); hi.setAttribute('d',`M${-r*.5} ${-r*.22}Q${-r*.3} ${-r*.4} ${r*.05} ${-r*.42}`); });
+  const p=O(g,510,176); shp(p,sq(0,0,430,50,8,.8),WOOD,{sh:WOOD2,dx:-6,dy:-8}); hl(p,'M-190 -10H-60',lighter(WOOD,.5)); shp(p,rp([[-270,-14],[-230,-14],[-230,14],[-270,14]],7),WOOD2,{sw:3}); shp(p,rp([[270,-14],[230,-14],[230,14],[270,14]],7),WOOD2,{sw:3});
+  A(p,[{transform:'translateY(-24px)'},{transform:'translateY(150px)'},{transform:'translateY(-24px)'},{transform:'translateY(150px)'},{transform:'translateY(70px)'}],{duration:3200,easing:'ease-in-out'});
+  return 3400; };
+
+SC.shape=(g,L,o)=>{ gs(g,510,484,190,20); const bg=G(g,510,380); const up=ballM(bg,L.dough,47);
+  const tx=o.oval?1.38:(o.flat?1.2:1), ty=o.oval?.8:(o.flat?.62:1);
+  const hs=[-1,1].map(s=>{ const h=G(g,0,0); hand(h); return [s,h]; });
+  tw(3000,0,k=>{ const o2=Math.sin(k*Math.PI*6)*(1-k*.5), e=ease(k), rx=92*lerp(1.1,tx,e)*(1+.1*o2), ry=92*lerp(1.1,ty,e)*(1-.1*o2); up(rx,ry);
+    const near=Math.sin(k*Math.PI*6)>-.2; hs.forEach(([s,h])=>h.setAttribute('transform',`translate(${510+s*(rx+54+(near?0:34))},${380+(near?0:-8)}) rotate(${s*-92}) scale(.9)`)); bg.setAttribute('transform','translate(510,380)'); });
+  return 3200; };
+
+SC.fill=(g,L,o)=>{ gs(g,510,492,200,22); const dg=G(g,510,390); puck(dg,0,0,128,66,26,L.dough,darker(L.dough,.16)); shp(dg,ell(0,0,70,32,.8),darker(L.dough,.08),{sw:0,nostroke:1});
+  const f=O(g,510,380); ball(f,0,0,o.fruit?40:46,L.fill); A(f,[{transform:'translateY(-260px)',opacity:0},{transform:'translateY(0px)',opacity:1,offset:.55},{transform:'translateY(-16px)',offset:.7},{transform:'translateY(0px)'}],{duration:1200,delay:300,easing:'ease-in'});
+  if(o.fruit){ const fr=O(g,510,330); shp(fr,'M-38 -34C-38 -76 38 -76 38 -34C38 6 12 38 0 50C-12 38 -38 6 -38 -34Z',L.fruit,{sh:darker(L.fruit,.18),dx:-7,dy:-7}); [[-14,-24],[12,-30],[0,0],[-16,6],[18,-4]].forEach(([a,b])=>E('ellipse',{cx:a,cy:b,rx:2.6,ry:4,fill:'#f7d98c'},fr)); shp(fr,'M-26 -58l26 10 26 -10-8 -14-18 6-18 -6Z','#6d9650',{sw:3});
+    A(fr,[{transform:'translateY(-300px)',opacity:0},{transform:'translateY(0px)',opacity:1,offset:.6},{transform:'translateY(-14px)',offset:.78},{transform:'translateY(0px)'}],{duration:1300,delay:1500,easing:'ease-in'}); return 3200; }
+  if(o.ball){ const c=O(g,510,414); ball(c,0,0,74,L.dough); A(c,[{transform:'scale(0)',opacity:0},{transform:'scale(.3)',opacity:1,offset:.3},{transform:'scale(1)',opacity:1}],{duration:1500,delay:1700,easing:'ease-out'}); A(dg,[{opacity:1},{opacity:1,offset:.5},{opacity:0}],{duration:3200,fill:'forwards'}); A(f,[{opacity:1},{opacity:1,offset:.6},{opacity:0}],{duration:3200,fill:'forwards'}); return 3400; }
+  const c=O(g,510,382); puck(c,0,0,126,64,24,lighter(L.dough,.12),darker(L.dough,.16)); for(let i=0;i<12;i++){ const a=i*Math.PI/6; line(c,`M${Math.cos(a)*112} ${Math.sin(a)*54}l${Math.cos(a)*-12} ${Math.sin(a)*-6}`,darker(L.dough,.32),3); }
+  A(c,[{transform:'scale(0)',opacity:0},{transform:'scale(.2)',opacity:1,offset:.3},{transform:'scale(1)',opacity:1}],{duration:1600,delay:1600,easing:'ease-out'});
+  if(o.flat){ const pl=O(g,510,200); hand(pl); A(pl,[{transform:'translate(0px,-120px) rotate(180deg)',opacity:0},{transform:'translate(0px,150px) rotate(180deg)',opacity:1,offset:.4},{transform:'translate(0px,170px) rotate(180deg)',offset:.6},{transform:'translate(0px,-120px) rotate(180deg)',opacity:0}],{duration:1400,delay:3300}); A(c,[{transform:'scale(1,1)'},{transform:'scale(1.1,1.06)'}],{duration:500,delay:3500,fill:'forwards'}); return 5000; }
+  return 3600; };
+
+SC.foldfill=(g,L)=>{ gs(g,510,490,230,22); const base=G(g,510,430);
+  shp(base,'M-142 0A142 124 0 0 1 142 0Z',L.dough,{sh:darker(L.dough,.1),dx:-8,dy:-6}); hl(base,'M-94 -30Q-70 -86 -18 -100',lighter(L.dough,.7));
+  const f=O(base,0,-50); ball(f,0,0,38,L.fill||'#6a2d28');
+  A(f,[{transform:'translateY(-260px)',opacity:0},{transform:'translateY(0px)',opacity:1,offset:.6},{transform:'translateY(-12px)',offset:.8},{transform:'translateY(0px)'}],{duration:1100,delay:200,easing:'ease-in'});
+  const top=O(base,0,0); shp(top,'M-142 0A142 124 0 0 0 142 0Z',lighter(L.dough,.12),{sh:darker(L.dough,.06),dx:-6,dy:6}); A(top,[{transform:'scaleY(1)'},{transform:'scaleY(-1)'}],{duration:1100,delay:1500,easing:'ease-in-out'});
+  const cr=O(base,0,0); for(let i=0;i<=16;i++){ const a=Math.PI*(i/16); line(cr,`M${-Math.cos(a)*134} ${-Math.sin(a)*116}l${Math.cos(a)*-9} ${Math.sin(a)*9}`,darker(L.dough,.34),3.4); } A(cr,[{opacity:0},{opacity:1}],{duration:700,delay:2600});
+  const pr=O(g,510,200); hand(pr); A(pr,[{transform:'translate(0px,-80px) rotate(180deg)',opacity:0},{transform:'translate(0px,140px) rotate(180deg)',opacity:1,offset:.5},{transform:'translate(0px,140px) rotate(180deg)',offset:.7},{transform:'translate(0px,-80px) rotate(180deg)',opacity:0}],{duration:1200,delay:2400});
+  return 3900; };
+
+SC.stamp=(g,L,o)=>{ gs(g,510,494,250,22); const dd=darker(L.dough,.3); const dough=G(g,510,386);
+  if(L.shape==='slices'&&!o.edge){ shp(dough,sq(0,8,300,118,7,1.4),darker(L.dough,.16)); shp(dough,sq(0,-6,300,118,7,1.4),L.dough,{sh:darker(L.dough,.08),dx:-8,dy:-8});
+    const pt=O(dough,0,-6); [-62,-42,42,62].forEach(x=>line(pt,`M${x} -34v56`,dd,5)); [-20,0,20].forEach(x=>dot(pt,x,-6,4.5,dd)); A(pt,[{opacity:0},{opacity:1}],{duration:300,delay:1300});
+  } else if(o.edge||L.shape==='crescent'){ shp(dough,'M-150 48L-150 66Q0 98 150 66L150 48Z',darker(L.dough,.18)); shp(dough,'M-150 48A150 124 0 0 1 150 48Q0 70-150 48Z',L.dough,{sh:darker(L.dough,.08),dx:-8,dy:-8});
+    const pt=O(dough,0,0); for(let i=1;i<16;i++){ const a=Math.PI*(i/16); line(pt,`M${-Math.cos(a)*140} ${48-Math.sin(a)*112}l${Math.cos(a)*-10} ${Math.sin(a)*10}`,dd,3.6); } A(pt,[{opacity:0},{opacity:1}],{duration:300,delay:1300});
+  } else { puck(dough,0,0,150,70,28,L.dough,darker(L.dough,.16));
+    const pt=O(dough,0,0); if(L.pattern==='wheel'){ shp(pt,ell(0,0,90,38,.6),'none',{sw:4.5}); for(let i=0;i<8;i++) line(pt,`M0 0L${Math.cos(i*Math.PI/4)*90} ${Math.sin(i*Math.PI/4)*38}`,dd,4); dot(pt,0,0,13,dd); }
+    else { for(let i=0;i<6;i++){ const a=i*Math.PI/3; shp(pt,ell(Math.cos(a)*58,Math.sin(a)*24,38,17,.6),(L.petals||['#fbe6e3'])[i%2],{sw:2.8}); } dot(pt,0,0,16,'#e9b55c',INK); } A(pt,[{opacity:0},{opacity:1}],{duration:300,delay:1300}); }
+  const st=O(g,510,318); shp(st,rp([[-14,-130],[14,-130],[14,-40],[-14,-40]],7),WOOD2,{sw:3.4}); shp(st,ell(0,-34,100,42,.8),WOOD,{sh:WOOD2,dx:-8,dy:-7}); shp(st,ell(0,-34,66,26,.6),'none',{sw:3}); line(st,'M-66 -34H66M0 -60V-8',WOOD2,3);
+  A(st,[{transform:'translateY(-110px)',opacity:0},{transform:'translateY(-50px)',opacity:1,offset:.3},{transform:'translateY(60px)',opacity:1,offset:.55},{transform:'translateY(54px)',offset:.7},{transform:'translateY(-110px)',opacity:0}],{duration:2300,delay:200,easing:'ease-in-out'});
+  return 2800; };
+
+SC.cut=(g,L,o)=>{ board(g,500,640); const n=5, w=84, tk=[300,1050,1800,2550]; const col=L.coated?L.coat:L.dough;
+  if(o&&o.bed){ const bd=G(g,510,500); shp(bd,sq(0,-8,520,46,6,1),L.coat||'#dba95c',{sw:3}); for(let i=0;i<40;i++) dot(bd,-240+((i*53)%480),-22+((i*17)%26),2.6,i%2?lighter(L.coat||'#dba95c',.35):darker(L.coat||'#dba95c',.25)); }
+  for(let i=0;i<n;i++){ const x=510+(i-(n-1)/2)*w; const p=O(g,x,456); shp(p,rp([[-w/2,-44],[w/2,-44],[w/2,40],[-w/2,40]],3,.4),col,{sh:darker(col,.14),dx:-6,dy:-6,sw:3.4}); hl(p,`M${-w/2+16} -28H${-w/2+40}`,lighter(col,.55));
+    A(p,[{transform:'translateX(0px)'},{transform:`translateX(${(i-(n-1)/2)*18}px)`}],{duration:500,delay:tk[Math.min(i,3)]+260,easing:'ease-out'}); }
+  const k=O(g,510,200); shp(k,rp([[-80,-30],[80,-30],[80,76],[70,90],[-80,90]],5),STEEL,{sh:STEEL2,dx:-9,dy:-8}); hl(k,'M-62 -14V50','#fff'); shp(k,rp([[-96,-92],[96,-92],[96,-34],[-96,-34]],12),WOOD2,{sh:darker(WOOD2,.18),dx:-8,dy:-7}); hl(k,'M-80 -76H-20',lighter(WOOD2,.5));
+  const xs=[-126,-42,42,126], T=3000; let kf=[{transform:`translate(${xs[0]}px,-70px)`,opacity:1,offset:0}];
+  xs.forEach((x,m)=>{ const t0=Math.max(0,(tk[m]-260)/T), t1=tk[m]/T, t2=Math.min(1,(tk[m]+260)/T); if(m>0){ kf.push({transform:`translate(${xs[m-1]}px,-70px)`,offset:t0-.06}); kf.push({transform:`translate(${x}px,-70px)`,offset:t0}); }
+    kf.push({transform:`translate(${x}px,166px)`,offset:t1}); kf.push({transform:`translate(${x}px,-70px)`,offset:t2}); });
+  kf.push({transform:'translate(126px,-70px)',opacity:1,offset:.965}); kf.push({transform:'translate(126px,-150px)',opacity:0,offset:1}); A(k,kf,{duration:T,easing:'ease-in-out'});
+  return 3200; };
+
+SC.brush=(g,L,o)=>{ gs(g,510,496,330,20); const col=o.honey?'#e3a640':(o.dip?'#a65a1e':OIL);
+  const brushG=(p)=>{ const b=E('g',{transform:'rotate(20)'},p); shp(b,sq(0,-96,13,150,6,.6),WOOD2,{sw:3.2}); shp(b,rp([[-22,-24],[22,-24],[28,26],[-28,26]],7),'#eed9a2',{sh:'#d6bf82',dx:-6,dy:-5,sw:3.2}); shp(b,rp([[-28,12],[28,12],[26,34],[-26,34]],6),col,{sw:3}); return b; };
+  if(o.dip){ const sy=G(g,510,470); shp(sy,'M-172 -18C-172 62 -100 82 0 82C100 82 172 62 172 -18Z','#f8f0df',{sh:'#e5d6b6',dx:-9,dy:-9}); shp(sy,ell(0,-18,172,26,.8),'#fbf5e6',{sw:4}); shp(sy,ell(0,-16,150,17,.8),col,{sw:2.6}); hl(sy,'M-90 -20Q-50 -26 -10 -22','#e7b783');
+    const pc=O(g,510,300); piece(pc,L,0,0,.5); A(pc,[{transform:'translateY(-90px)'},{transform:'translateY(118px)',offset:.45},{transform:'translateY(118px)',offset:.6},{transform:'translateY(-90px)'}],{duration:2800});
+    sparkle(g,650,250,1,2200); sparkle(g,410,270,.8,2500); return 3000; }
+  for(let i=0;i<3;i++){ const x=510+(i-1)*270; piece(g,L,x,448,.6); const gl=O(g,x,414); shp(gl,ell(0,0,92,36,.6),col,{nostroke:1}); hl(gl,'M-50 -8Q-20 -20 24 -18','#fffaf0'); A(gl,[{opacity:0},{opacity:.4}],{duration:600,delay:900+i*800}); }
+  const br=O(g,510,310); brushG(br);
+  A(br,[{transform:'translate(-230px,-60px)',opacity:0},{transform:'translate(-230px,100px)',opacity:1,offset:.12},{transform:'translate(-190px,110px)',offset:.2},{transform:'translate(-40px,110px)',offset:.3},{transform:'translate(0px,100px)',offset:.38},{transform:'translate(0px,110px)',offset:.45},{transform:'translate(190px,110px)',offset:.7},{transform:'translate(190px,-60px)',opacity:0}],{duration:3400});
+  sparkle(g,330,350,1,1500); sparkle(g,700,340,1,2300); return 3600; };
+
+SC.fry=(g,L,o)=>{ const pan=G(g,510,392); gs(pan,0,112,290,26);
+  shp(pan,rp([[238,-22],[470,-12],[470,14],[238,22]],14),WOOD2,{sh:darker(WOOD2,.2),dx:-7,dy:-6});
+  shp(pan,ell(0,28,262,150,1),'#2a2624'); shp(pan,ell(0,10,262,150,1),'#5a5551',{sh:'#46413e',dx:-10,dy:-12}); shp(pan,ell(0,18,228,124,1),'#3a342f',{sw:3}); shp(pan,ell(0,20,214,112,1),'#4b3e2b',{nostroke:1});
+  hl(pan,'M-206 -30Q-130 -104 -30 -118','#8d8884');
+  const brown=L.brown||darker(L.dough,.18);
+  const mk=(x,y,r)=>{ const d=O(pan,x,y); puck(d,0,0,r,r*.5,r*.14,L.dough,darker(L.dough,.18)); const b=E('g',{},d); puck(b,0,0,r,r*.5,r*.14,brown,darker(brown,.18)); A(b,[{opacity:0},{opacity:1}],{duration:2600,delay:300}); return {d,b,r}; };
+  let items=[];
+  if(L.small) [[-124,22],[0,-8],[124,22],[-62,72],[62,72]].forEach(([x,y])=>items.push(mk(x,y,48)));
+  else if(o.fill) items.push(mk(0,12,134));
+  else if(o.fold){}
+  else items.push(mk(0,12,o.spread?150:130));
+  if(o.spread){ A(items[0].d,[{transform:'scale(.4)'},{transform:'scale(1)'}],{duration:1400,easing:'ease-out'}); }
+  if(o.fill){ const f=O(pan,0,44); ball(f,0,0,27,L.fill||'#5b2a26'); A(f,[{transform:'translate(0px,-220px)',opacity:0},{transform:'translate(0px,0px)',opacity:1,offset:.5},{transform:'translate(0px,-10px)',offset:.65},{transform:'translate(0px,0px)'}],{duration:1500,delay:400,easing:'ease-in'}); }
+  /* 반달 접기: 앞쪽 반 위의 소를 뒤쪽 반을 넘겨 덮음 — 소는 접힌 떡 안에 완전히 숨음 */
+  if(o.fold){ const cy=12, rx=134, ry=67, t=Math.round(rx*.14), lift=10;
+    const topC=brown, sideC=darker(brown,.18), backC=darker(brown,.1);
+    shp(pan,`M${-rx} ${cy}L${-rx} ${cy+t}A${rx} ${ry} 0 0 0 ${rx} ${cy+t}L${rx} ${cy}Z`,sideC,{sh:darker(sideC,.14),dx:-8,dy:-6});
+    shp(pan,`M${-rx} ${cy}A${rx} ${ry} 0 0 0 ${rx} ${cy}Z`,topC,{sh:darker(topC,.08),dx:-7,dy:-7});
+    const fl=O(pan,0,44); ball(fl,0,0,27,L.fill||'#5b2a26');
+    const flap=O(pan,0,cy), front=E('g',{},flap), back=E('g',{},flap);
+    shp(front,`M${-rx} 0A${rx} ${ry} 0 0 1 ${rx} 0Z`,topC,{sh:darker(topC,.08),dx:-7,dy:-7});
+    shp(back,`M${-rx} 0L${-rx} ${-lift}A${rx} ${ry} 0 0 1 ${rx} ${-lift}L${rx} 0A${rx} ${ry} 0 0 0 ${-rx} 0Z`,sideC,{sw:3});
+    shp(back,`M${-rx} 0A${rx} ${ry} 0 0 1 ${rx} 0Z`,backC,{sh:darker(backC,.1),dx:-6,dy:-6});
+    shp(back,ell(0,-44,46,22,.6),lighter(backC,.1),{nostroke:1}); hl(back,'M-34 -52Q-12 -64 18 -60',lighter(backC,.55));
+    const T={duration:1300,delay:700};
+    A(flap,[{transform:'translateY(0px) scaleY(1)'},{transform:`translateY(${-lift}px) scaleY(-1)`}],T);
+    A(front,[{opacity:1},{opacity:1,offset:.5},{opacity:0,offset:.5001},{opacity:0}],Object.assign({easing:'linear'},T));
+    A(back,[{opacity:0},{opacity:0,offset:.5},{opacity:1,offset:.5001},{opacity:1}],Object.assign({easing:'linear'},T)); }
+  if(o.flip){ const m=items[0]; A(m.d,[{transform:'translateY(0px) scaleX(1)'},{transform:'translateY(-100px) scaleX(.12)',offset:.4},{transform:'translateY(0px) scaleX(1)'}],{duration:1100,delay:600});
+    const sp=O(g,350,560); shp(sp,rp([[-10,-10],[260,-96],[276,-66],[0,30]],6),STEEL,{sh:STEEL2,dx:-6,dy:-5}); shp(sp,rp([[236,-120],[420,-60],[412,-38],[228,-98]],8),WOOD2,{sw:3.4}); A(sp,[{transform:'translate(0px,40px)',opacity:0},{transform:'translate(60px,-100px)',opacity:1,offset:.25},{transform:'translate(60px,-100px)',opacity:1,offset:.5},{transform:'translate(0px,40px)',opacity:0}],{duration:2000,delay:300}); }
+  if(o.petals) [[-60,-4],[40,-14],[-5,30],[60,24]].forEach(([x,y],i)=>{ const p=O(pan,x,y+10); shp(p,ell(0,0,20,11,.5),L.petals[i%3],{sw:2.6}).setAttribute('transform',`rotate(${i*50})`); dot(p,0,0,4,'#f2c35a',INK); A(p,[{transform:'translateY(-200px) rotate(0deg)',opacity:0},{transform:'translateY(0px) rotate(200deg)',opacity:1}],{duration:900,delay:1700+i*220,easing:'ease-out'}); });
+  for(let i=0;i<10;i++){ const b=O(pan,-200+(i*47)%400,-10+(i*31)%110); E('circle',{r:6+(i%3)*2,fill:'#f4de8c',stroke:INK,'stroke-width':2},b); A(b,[{transform:'scale(0)',opacity:0},{transform:'scale(1)',opacity:1,offset:.4},{transform:'scale(1.5)',opacity:0}],{duration:900,delay:(i*190)%1200,iterations:Infinity}); }
+  wisps(g,510,206,3,120); return 3400; };
+
+SC.boil=(g,L,o)=>{ const px=510, py=336; const pot=G(g,px,py); gs(pot,0,206,250,20);
+  shp(pot,'M-210 -10L210 -10L196 150Q190 192 150 192L-150 192Q-190 192 -196 150Z',POT,{sh:POT2,dx:-10,dy:-12});
+  shp(pot,rp([[-244,-8],[-206,-8],[-206,14],[-244,14]],6),POT2,{sw:3.4}); shp(pot,rp([[244,-8],[206,-8],[206,14],[244,14]],6),POT2,{sw:3.4});
+  shp(pot,ell(0,-10,212,36,1),POT2,{sw:4}); shp(pot,ell(0,-8,196,27,1),WATER,{sw:3});
+  const n=o.beans?12:3; const items=[];
+  for(let i=0;i<n;i++){ const x=o.beans?-130+(i%6)*52+(i>5?20:0):-100+i*100, y=-8+(o.beans?(i>5?12:-8):0); const b=O(pot,x,y);
+    if(o.beans){ shp(b,ell(0,0,17,11,.4),'#8a2f2c',{sw:2.6}).setAttribute('transform',`rotate(${i*30})`); hl(b,'M-6 -4Q0 -7 6 -4','#d98a84'); } else ball(b,0,0,40,L.dough);
+    items.push([b,x,y]); }
+  items.forEach(([b],i)=>A(b,[{transform:'translate(0px,-250px)',opacity:0},{transform:'translate(0px,0px)',opacity:1,offset:.3},{transform:'translate(0px,34px)',offset:.5},{transform:'translate(0px,40px)',offset:.65},{transform:'translate(0px,-6px)',offset:.9},{transform:'translate(0px,0px)'}],{duration:o.beans?1600:1500,delay:i*(o.beans?100:300),easing:'ease-in-out'}));
+  shp(pot,'M-210 -2Q-210 150 -196 150Q-190 192 -150 192L150 192Q190 192 196 150Q210 150 210 -2Q0 40 -210 -2Z',POT,{sh:POT2,dx:-10,dy:-10}); line(pot,'M-170 66Q0 106 170 66',lighter(POT,.3),5);
+  for(let i=0;i<8;i++){ const b=O(pot,-160+i*46,0); E('circle',{r:7+(i%3)*3,fill:'#eef8f8',stroke:INK,'stroke-width':2.4},b); A(b,[{transform:'translate(0px,10px) scale(.5)',opacity:0},{opacity:1,offset:.5},{transform:'translate(0px,-34px) scale(1.2)',opacity:0}],{duration:1100,delay:(i*230)%1400,iterations:Infinity}); }
+  wisps(g,px,py-70,3,120);
+  if(o.scoop){ const sc=O(g,px+300,py-60); shp(sc,rp([[34,-14],[330,-10],[330,6],[34,10]],7),WOOD2,{sw:3.4}); shp(sc,ell(0,0,104,38,.8),'#e8f2f2',{sw:5}); for(let i=-4;i<=4;i++) line(sc,`M${i*22} -34v68`,STEEL2,2); line(sc,'M-100 0H100',STEEL2,2);
+    A(sc,[{transform:'translate(0px,0px)',opacity:0},{transform:'translate(0px,0px)',opacity:1,offset:.08},{transform:'translate(-300px,70px)',offset:.45},{transform:'translate(-300px,70px)',offset:.55},{transform:'translate(-300px,-150px)',offset:.9},{transform:'translate(-300px,-150px)',opacity:1}],{duration:3400,delay:2300});
+    items.forEach(([b,x])=>{ const dx=-.45*x; A(b,[{transform:'translate(0px,0px)'},{transform:`translate(${dx}px,14px)`,offset:.45},{transform:`translate(${dx}px,14px)`,offset:.55},{transform:`translate(${dx}px,-206px)`,offset:.9},{transform:`translate(${dx}px,-206px)`}],{duration:3400,delay:2300,fill:'forwards'}); }); return 5800; }
+  return 3600; };
+
+/* 고물 묻히기: 접시 위에 또렷하게 착지하도록 접시 좌표를 기준으로 계산 */
+SC.coat=(g,L)=>{ const cc=L.coat||'#dba95c'; const R=40, cubes=(L.shape==='cubes'||L.shape==='block');
+  const DISH={x:130,y:496}, TRAY={x:386,y:480}, PL={x:812,y:478,rx:196,ry:56};
+  gs(g,DISH.x,DISH.y+16,86,12); shp(g,ell(DISH.x,DISH.y,92,24,.8),'#f1e4c8',{sh:'#dccaa2',dx:-6,dy:-6,sw:3.6}); shp(g,ell(DISH.x,DISH.y-2,70,15,.6),'#e6d5b0',{sw:2.4});
+  gs(g,TRAY.x,TRAY.y+30,210,16); shp(g,rp([[TRAY.x-196,TRAY.y-4],[TRAY.x+196,TRAY.y-4],[TRAY.x+176,TRAY.y+42],[TRAY.x-176,TRAY.y+42]],10),WOOD2,{sh:darker(WOOD2,.16),dx:-7,dy:-7});
+  shp(g,ell(TRAY.x,TRAY.y-6,196,34,1),WOOD,{sh:WOOD2,dx:-8,dy:-6}); shp(g,ell(TRAY.x,TRAY.y-6,172,24,1),darker(cc,.25),{sw:2.6});
+  const mound=G(g,TRAY.x,TRAY.y-4); pile(mound,cc,0,150,46); for(let i=0;i<30;i++) dot(mound,-126+(i*41)%252,-26+(i*17)%28,2.6,i%2?lighter(cc,.35):darker(cc,.22));
+  gs(g,PL.x,PL.y+26,PL.rx+10,22); shp(g,ell(PL.x,PL.y+14,PL.rx+10,PL.ry+12,1),darker(PLATE.ivory[0],.24)); shp(g,ell(PL.x,PL.y,PL.rx+10,PL.ry+12,1),PLATE.ivory[0],{sh:PLATE.ivory[1],dx:-10,dy:-8}); shp(g,ell(PL.x,PL.y+3,PL.rx-34,PL.ry-12,1),PLATE.ivory[1],{sw:2.6});
+  const slots=[[0,-14],[-76,10],[76,10]];
+  slots.forEach(([sx,sy],i)=>{ const bx=PL.x+sx, by=PL.y+sy+8; const ex=bx, ey=by-(cubes?34:R)+8; const it=O(g,0,0); const body=E('g',{},it); const draw=(c)=>{ const q=E('g',{},body); if(cubes) shp(q,sq(0,0,82,74,6,1),c,{sh:darker(c,.14),dx:-7,dy:-7}); else ball(q,0,0,R,c); return q; };
+    const plain=draw(L.dough), coated=draw(cc); const ct=E('g',{},coated); for(let k=0;k<12;k++){ const t=k*2.399+i, r=Math.sqrt(k/12)*(cubes?30:R*.78); dot(ct,Math.cos(t)*r,Math.sin(t)*r*.9,2.8,k%2?lighter(cc,.4):darker(cc,.28)); }
+    const D=2000, dl=i*1150; const sx0=DISH.x+(i-1)*34, sy0=DISH.y-(cubes?34:R)+6; const tx=TRAY.x+(i-1)*14, ty=TRAY.y-(cubes?36:R)+4;
+    A(coated,[{opacity:0},{opacity:0,offset:.4},{opacity:1,offset:.6},{opacity:1}],{duration:D,delay:dl,fill:'both'});
+    const rot=cubes?[0,0,8,-8,0,0,0]:[0,0,0,200,380,380,380];
+    A(it,[{transform:`translate(${sx0}px,${sy0}px) rotate(0deg)`,offset:0},{transform:`translate(${sx0+40}px,${sy0-130}px) rotate(${rot[0]}deg)`,offset:.16},{transform:`translate(${tx-20}px,${ty-120}px) rotate(0deg)`,offset:.32},{transform:`translate(${tx}px,${ty+14}px) rotate(${rot[2]}deg)`,offset:.42},{transform:`translate(${tx+34}px,${ty+10}px) rotate(${cubes?-8:200}deg)`,offset:.52},{transform:`translate(${tx+60}px,${ty+12}px) rotate(${cubes?8:380}deg)`,offset:.62},{transform:`translate(${(tx+ex)/2+110}px,${ty-150}px) rotate(${cubes?0:380}deg)`,offset:.8},{transform:`translate(${ex}px,${ey-12}px) rotate(${cubes?0:380}deg)`,offset:.93},{transform:`translate(${ex}px,${ey}px) rotate(${cubes?0:380}deg)`,offset:1}],{duration:D,delay:dl,easing:'ease-in-out',fill:'both'});
+    for(let k=0;k<6;k++){ const p=O(g,tx+20,TRAY.y-20); dot(p,0,0,3.4,k%2?lighter(cc,.3):cc,INK); A(p,[{transform:'translate(0px,0px)',opacity:0},{opacity:1,offset:.15},{transform:`translate(${-34+k*14}px,${-60-(k%2)*22}px)`,opacity:0}],{duration:620,delay:dl+D*.42+k*40}); } });
+  return 4700; };
+
+SC.cool=(g,L)=>{ gs(g,510,508,330,20); const rk=G(g,510,478); shp(rk,rp([[-296,0],[296,0],[296,18],[-296,18]],8),WOOD2,{sh:darker(WOOD2,.16),dx:-6,dy:-5}); for(let i=-5;i<=5;i++) shp(rk,rp([[i*52-4,16],[i*52+4,16],[i*52+4,54],[i*52-4,54]],3),WOOD2,{sw:3});
+  piece(g,L,510,410,.8); wisps(g,510,300,3,90,'#cdb98f');
+  const fan=O(g,830,200); shp(fan,'M0 0L-96 -112Q0 -154 96 -112Z','#f4e3b0',{sh:'#e3cd8c',dx:-8,dy:-8}); for(let i=-2;i<=2;i++) line(fan,`M0 0L${i*36} -122`,'#bda46a',2.6); shp(fan,rp([[-8,0],[8,0],[8,72],[-8,72]],7),WOOD2,{sw:3.4}); dot(fan,0,-72,22,'#c44e3a',INK);
+  A(fan,[{transform:'rotate(26deg)'},{transform:'rotate(-26deg)'}],{duration:480,iterations:Infinity,direction:'alternate'});
+  for(let i=0;i<3;i++){ const w=O(g,720,252+i*38); line(w,'M0 0q-40 -14 -80 0t-80 0','#8fb9c4',6); A(w,[{transform:'translateX(40px)',opacity:0},{opacity:.95,offset:.4},{transform:'translateX(-90px)',opacity:0}],{duration:900,delay:i*220,iterations:Infinity}); }
+  return 3200; };
+
+SC.garnish=(g,L,o)=>{ gs(g,510,498,300,22);
+  if(o.flower){ const dg=G(g,510,382); puck(dg,0,0,150,70,30,L.dough,darker(L.dough,.16)); shp(dg,ell(0,0,124,52,.8),lighter(L.dough,.1),{sw:2.4});
+    for(let i=0;i<6;i++){ const a=i*Math.PI/3-Math.PI/2; const p=O(g,510+Math.cos(a)*66,382+Math.sin(a)*28); shp(p,ell(0,0,38,19,.6),L.petals[i%3],{sw:3}).setAttribute('transform',`rotate(${a*57.3})`); A(p,[{transform:'scale(0)',opacity:0},{transform:'scale(1.2)',opacity:1,offset:.6},{transform:'scale(1)'}],{duration:700,delay:600+i*350,easing:'ease-out'}); }
+    const c=O(g,510,382); dot(c,0,0,21,'#e9b55c',INK); A(c,[{transform:'scale(0)'},{transform:'scale(1.3)',offset:.7},{transform:'scale(1)'}],{duration:600,delay:2900}); return 3800; }
+  piece(g,L,510,392,1.1);
+  const kinds=o.nuts?[['#c9453b',22,12],['#efe0a8',10,16],['#7a8f43',17,10],['#c9453b',22,12],['#efe0a8',10,16]]:[['#c9453b',22,12],['#efe0a8',10,16],['#7a8f43',17,10],['#f7d98c',13,13]];
+  kinds.forEach(([c,rx,ry],i)=>{ const p=O(g,510+(i-1.5)*70,332+(i%2)*26); E('ellipse',{rx,ry,fill:c,stroke:INK,'stroke-width':2.6},p); hl(p,`M${-rx*.4} ${-ry*.2}Q${-rx*.1} ${-ry*.6} ${rx*.3} ${-ry*.5}`,lighter(c,.6)); A(p,[{transform:'translateY(-260px) rotate(0deg)',opacity:0},{transform:'translateY(0px) rotate(240deg)',opacity:1,offset:.7},{transform:'translateY(-14px)',offset:.85},{transform:'translateY(0px)'}],{duration:1000,delay:400+i*450,easing:'ease-in'}); });
+  return 3000; };
+
+SC.wrap=(g,L)=>{ gs(g,510,496,250,22); const d=G(g,510,372); puck(d,0,0,112,52,28,L.dough,darker(L.dough,.16)); shp(d,ell(0,0,90,38,.6),lighter(L.dough,.1),{sw:2.4});
+  const lf=(c)=>{ const l=O(g,510,372); shp(l,'M-176 0C-110 -118 110 -118 176 0C110 118 -110 118 -176 0Z',c,{sh:darker(c,.16),dx:-10,dy:-10}); line(l,'M-170 0Q0 -14 170 0',darker(c,.4),4); for(let k=-4;k<=4;k++) if(k) line(l,`M${k*30} -4l${k>0?26:-26} -34M${k*30} -2l${k>0?26:-26} 34`,darker(c,.3),3); return l; };
+  const a=lf(L.leaf), b=lf(darker(L.leaf,.08));
+  A(a,[{transform:'translate(-300px,260px) rotate(-40deg)',opacity:0},{transform:'translate(0px,30px) rotate(-8deg)',opacity:1,offset:.7},{transform:'translate(0px,12px) rotate(-5deg)'}],{duration:1500,delay:300,easing:'ease-out'});
+  A(b,[{transform:'translate(300px,-260px) rotate(40deg)',opacity:0},{transform:'translate(0px,-26px) rotate(12deg)',opacity:1,offset:.7},{transform:'translate(0px,-12px) rotate(8deg)'}],{duration:1500,delay:1300,easing:'ease-out'});
+  A(d,[{opacity:1},{opacity:1,offset:.6},{opacity:0}],{duration:2500}); const tip=O(g,510,372); shp(tip,ell(-170,2,15,22,.5),L.dough,{sw:3}); shp(tip,ell(170,-2,15,22,.5),L.dough,{sw:3}); A(tip,[{opacity:0},{opacity:1}],{duration:400,delay:2400});
+  return 3200; };
+
+
+SC.done=(g,L,o)=>{ const pc=PLATE[o.plate]||PLATE.ivory; gs(g,510,570,300,20);
+  const pl=G(g,510,476); shp(pl,ell(0,20,290,100,1),darker(pc[0],.24)); shp(pl,ell(0,0,290,100,1),pc[0],{sh:pc[1],dx:-12,dy:-9}); shp(pl,ell(0,6,226,72,1),pc[1],{sw:3}); shp(pl,ell(0,3,214,64,1),pc[0],{nostroke:1});
+  const it=O(g,510,0); piece(it,L,0,436,1.2); A(it,[{transform:'translateY(-220px) scale(.7)',opacity:0},{transform:'translateY(0px) scale(1.06)',opacity:1,offset:.6},{transform:'translateY(0px) scale(.97)',offset:.8},{transform:'translateY(0px) scale(1)'}],{duration:1400,delay:200,easing:'ease-in'});
+  wisps(g,510,330,2,110); [[330,230,1,900],[704,214,.9,1400],[610,326,.7,1900],[410,318,.8,2300]].forEach(([x,y,s,dl])=>sparkle(g,x,y,s,dl));
+  const t=O(g,0,0), name=o.name+' 완성!', w=name.length*31+48; shp(t,rp([[510-w/2,48],[510+w/2,48],[510+w/2,94],[510-w/2,94]],18),'#f6d98b',{sh:'#e8bf63',dx:-6,dy:-6,sw:4}); txt(t,510,81,name,29,INK,0);
+  A(t,[{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'translateY(0px)'}],{duration:700,delay:1100});
+  return 3600; };
+
+/* ───── 고증 보강 장면들 ───── */
+const CLAY_S='#b9744c', CLAY_S2='#8e5235', LINEN='#f3ecdc', LINEN2='#dccfb2', IRON='#46403c', IRON2='#2c2725', MUD='#caa27a', MUD2='#a9805a';
+
+/* 손: 손가락이 붙은 벙어리장갑 모양 + 흰 소매(한복). 원점=손바닥 가운데, 손가락은 위(-y) */
+
+/* 시루: 질그릇 몸통 + 쇠뿔 손잡이 + 앞쪽을 잘라 속(켜)을 보여 주는 단면 창
+   원점 = 시루 밑바닥 가운데. 반환 {cont: 창 안쪽(잘림) 그룹, top: 아가리 내용물 면, H: 창 높이} */
+function siruP(p,o){ o=o||{}; const g=G(p,0,0);
+  [-1,1].forEach(s=>shp(g,`M${s*168} -126Q${s*216} -134 ${s*226} -168Q${s*202} -162 ${s*174} -152Z`,CLAY_S,{sh:CLAY_S2,dx:-4,dy:-4}));
+  const body='M-176 -216C-186 -120 -156 -36 -120 0L120 0C156 -36 186 -120 176 -216Z';
+  shp(g,body,CLAY_S,{sh:CLAY_S2,dx:-12,dy:-8});
+  line(g,'M-174 -194Q0 -180 174 -194',CLAY_S2,3.4);
+  const win='M-134 -196C-142 -120 -124 -46 -96 -14L96 -14C124 -46 142 -120 134 -196Q0 -184 -134 -196Z';
+  const id='k'+(++CID); const cp=E('clipPath',{id},g); E('path',{d:win},cp);
+  E('path',{d:win,fill:darker(CLAY_S2,.25)},g);
+  const cont=E('g',{'clip-path':`url(#${id})`},g);
+  E('path',{d:win,fill:'none',stroke:lighter(CLAY_S,.35),'stroke-width':9},g);   // 잘린 벽 두께
+  E('path',{d:win,fill:'none',stroke:INK,'stroke-width':4,'stroke-linejoin':'round'},g);
+  shp(g,ell(0,-218,184,24,.5,7),lighter(CLAY_S,.14),{sh:CLAY_S,dx:0,dy:4});
+  const mouth=E('g',{},g); shp(mouth,ell(0,-218,162,16,.4,8),darker(CLAY_S2,.3),{sw:3});
+  const top=E('g',{},g);
+  return {g,cont,top,H:180}; }
+/* 단면 창 안에 켜 그리기 */
+function siruFill(sr,cols,o){ o=o||{}; const n=cols.length, h=sr.H/n, out=[];
+  cols.forEach((c,i)=>{ const r=O(sr.cont,0,0); const y0=-14-(i+1)*h;
+    E('rect',{x:-140,y:y0,width:280,height:h+.6,fill:c},r);
+    if(o.grains) for(let k=0;k<38;k++){ const x=-126+((k*53)%252), y=y0+4+((k*29)%Math.max(4,h-8)); E('ellipse',{cx:x,cy:y,rx:6,ry:3,fill:lighter(c,.55),stroke:darker(c,.22),'stroke-width':1.6,transform:`rotate(${(k*47)%180} ${x} ${y})`},r); }
+    if(c===(o.pineCol||'#6f9150')&&o.pine) for(let k=0;k<16;k++){ const x=-128+k*17; line(r,`M${x} ${y0+h*.75}l14 ${-h*.5}`,darker(c,.25),3); }
+    if(i>0&&!o.grains) line(r,`M-140 ${y0+h}H140`,darker(c,.25),2.6);
+    out.push(r); });
+  return out; }
+/* 시룻밑 / 젖은 면보: 시루 바닥에 깔고 가장자리가 아가리 밖으로 늘어짐 */
+function clothIn(sr){ const c=O(sr.cont,0,0); E('rect',{x:-140,y:-22,width:280,height:9,fill:LINEN,stroke:LINEN2,'stroke-width':2},c); return c; }
+function clothTop(g){ const c=G(g,0,-90);
+  shp(c,'M-176 -128C-150 -150 150 -150 176 -128L184 -100Q170 -88 158 -100Q140 -86 124 -98Q100 -84 80 -96Q50 -84 24 -94Q0 -84 -24 -94Q-50 -84 -80 -96Q-100 -84 -124 -98Q-140 -86 -158 -100Q-170 -88 -184 -100Z',LINEN,{sh:LINEN2,dx:-8,dy:-6});
+  [-110,-50,10,70,130].forEach(x=>line(c,`M${x} -136Q${x+6} -116 ${x-4} -100`,LINEN2,3)); return c; }
+/* 불꽃 */
+function flame(p,x,y,s,dl){ const f=O(p,x,y); const q=E('g',{transform:`scale(${s})`},f);
+  shp(q,'M0 -58Q34 -14 24 14Q0 34 -24 14Q-34 -14 0 -58Z','#ee8a3a',{sw:3.4}); shp(q,'M0 -28Q15 -6 11 10Q0 19 -11 10Q-15 -6 0 -28Z','#f8d86a',{sw:2.6});
+  A(f,[{transform:'scale(1,1)'},{transform:'scale(.84,1.18)'},{transform:'scale(1.06,.9)'}],{duration:420,delay:dl||0,iterations:Infinity,direction:'alternate'}); return f; }
+/* 부뚜막 + 가마솥 + 아궁이 불. 원점=솥 아가리 가운데 */
+function hearth(g,x,y){ const h=G(g,x,y);
+  shp(h,rp([[-330,18],[330,18],[344,270],[-344,270]],16),MUD,{sh:MUD2,dx:-12,dy:-10});
+  shp(h,rp([[-318,8],[318,8],[330,40],[-330,40]],12),lighter(MUD,.18),{sw:3.4});
+  [[-250,100],[-200,180],[220,96],[262,186],[-280,230],[180,236]].forEach(([a,b])=>line(h,wl(a,b,a+46,b+4,1.2),MUD2,3));
+  shp(h,'M-100 270L-100 170Q-100 112 0 112Q100 112 100 170L100 270Z','#2b1b15',{sw:4});
+  shp(h,'M-100 170Q-100 112 0 112Q100 112 100 170',null,{sw:9}).setAttribute('stroke',darker(MUD2,.2));
+  [-44,0,44].forEach((fx,i)=>flame(h,fx,236,.95,i*140));
+  /* 솥전(넓은 테) */
+  shp(h,ell(0,18,252,36,.6,31),IRON2,{sw:4}); shp(h,ell(0,10,252,36,.6,32),IRON,{sh:IRON2,dx:-10,dy:-6});
+  hl(h,'M-200 -4Q-120 -22 -40 -24','#7a736e');
+  shp(h,ell(0,6,150,18,.4,33),IRON2,{sw:3}); return h; }
+/* 시룻번: 시루와 솥 사이 틈을 막는 밀가루 반죽 띠 */
+function sirubeon(p){ const b=G(p,0,0); for(let i=0;i<=12;i++){ const a=Math.PI*i/12, x=-Math.cos(a)*128, y=2+Math.sin(a)*12; shp(b,ell(x,y,17,11,.6,40+i),'#f6efe0',{sw:3}); } return b; }
+
+/* 찌기: 부뚜막 솥 위에 시루를 얹고 시룻번으로 막은 뒤 면보를 덮어 김을 올림 */
+SC.steam=(g,L,o)=>{ const cols=o.white?['#fbf7ee']:(L.layers&&L.layers.length>1)?L.layers:[L.dough];
+  const X=510, Y=372;
+  hearth(g,X,Y+8);
+  const S=E('g',{transform:`translate(${X},${Y}) scale(.86)`},g); const sr=siruP(S);
+  if(o.items==='pine'){ const lf=L.leaf||'#6f9150', list=[lf,L.dough,lf,L.dough,lf]; const lay=siruFill(sr,list,{pine:1,pineCol:lf}); lay.forEach((r,i)=>{ if(list[i]===L.dough) for(let k=0;k<5;k++){ const x=-100+k*50, y=-14-(i+.5)*36; shp(r,`M${x-22} ${y+6}A22 16 0 0 1 ${x+22} ${y+6}Z`,lighter(L.dough,.1),{sw:2.4}); } }); }
+  else if(o.items==='dome'||o.items==='leaf'){ siruFill(sr,['#e9dcc0']); const c=sr.cont;
+    [-24,-104].forEach(ry=>{ E('rect',{x:-140,y:ry,width:280,height:6,fill:'#9a7650'},c);
+      [-82,0,82].forEach(x=>{ if(o.items==='dome'){ shp(c,`M${x-34} ${ry}C${x-36} ${ry-44} ${x+36} ${ry-44} ${x+34} ${ry}Z`,L.dough,{sw:2.6}); E('rect',{x:x-12,y:ry-30,width:12,height:4,rx:2,fill:'#b33a2e'},c); dot(c,x+8,ry-26,3,'#2b2623'); }
+        else { shp(c,ell(x,ry-16,36,17,.5),L.leaf,{sw:2.6}); shp(c,ell(x+2,ry-20,16,9,.4),L.dough,{sw:2.2}); line(c,`M${x-32} ${ry-15}Q${x} ${ry-21} ${x+32} ${ry-15}`,darker(L.leaf,.35),2.4); } }); }); }
+  else { siruFill(sr,o.grains?['#efe6d3']:cols,{grains:o.grains});
+    if(o.items==='bits') for(let k=0;k<26;k++){ const x=-120+((k*47)%240), y=-30-((k*31)%150); E('ellipse',{cx:x,cy:y,rx:8,ry:5,fill:(L.nuts||['#b7413a','#c9a15a','#7b8f4a'])[k%3],stroke:INK,'stroke-width':1.6,transform:`rotate(${k*37} ${x} ${y})`},sr.cont); } }
+  clothIn(sr);
+  sirubeon(S);
+  /* 다 익어 가며 살짝 윤기가 돎 */
+  const gl=O(sr.cont,0,0); E('rect',{x:-150,y:-200,width:300,height:190,fill:'#fff6dc'},gl); A(gl,[{opacity:0},{opacity:0,offset:.3},{opacity:.22}],{duration:3200});
+  clothTop(S);
+  wisps(g,X,Y-230,3,90,'#d9c7a0');
+  for(let i=0;i<4;i++){ const w=O(g,X+(i%2?128:-128),Y-2); line(w,'M0 0q-10 -14 0 -28t0 -28','#e2d3b2',6); A(w,[{transform:'translateY(6px)',opacity:0},{opacity:.9,offset:.4},{transform:'translateY(-40px)',opacity:0}],{duration:1500,delay:i*380,iterations:Infinity}); }
+  return 3600; };
+
+/* 안치기: 시루에 젖은 면보를 깔고 가루(또는 켜)를 고르게 안친 뒤 위를 평평하게 */
+SC.layer=(g,L,o)=>{ const cols=(L.layers&&L.layers.length>1)?L.layers:[L.dough]; const pine=o.pine||L.pine; let list=cols;
+  if(pine) list=[L.leaf||'#6f9150',L.dough,L.leaf||'#6f9150',L.dough,L.leaf||'#6f9150'];
+  const X=510, Y=470; gs(g,X,Y+14,200,16);
+  const S=G(g,X,Y); const sr=siruP(S); const n=list.length;
+  const cl=clothIn(sr); A(cl,[{opacity:0,transform:'translateY(-60px)'},{opacity:1,transform:'translateY(0px)'}],{duration:500,delay:100});
+  const lay=siruFill(sr,list,{pine,pineCol:L.leaf||'#6f9150'});
+  if(pine) lay.forEach((r,i)=>{ if(list[i]===L.dough) for(let k=0;k<5;k++){ const x=-100+k*50, y=-14-(i+.5)*(180/n); shp(r,`M${x-22} ${y+6}A22 16 0 0 1 ${x+22} ${y+6}Z`,lighter(L.dough,.1),{sw:2.4}); } });
+  const step=n>3?330:520;
+  lay.forEach((r,i)=>A(r,[{transform:'translateY(-130px)',opacity:0},{transform:'translateY(-130px)',opacity:1,offset:.01},{transform:'translateY(0px)',opacity:1}],{duration:520,delay:500+i*step,easing:'ease-out'}));
+  /* 위에서 가루가 솔솔 */
+  for(let i=0;i<14;i++){ const x=-120+((i*37)%240); const c=O(g,X+x,Y-330); dot(c,0,0,3.4+(i%3),list[Math.min(n-1,(i%n))]);
+    A(c,[{transform:'translate(0px,0px)',opacity:0},{opacity:1,offset:.1},{transform:'translate(0px,120px)',opacity:0}],{duration:620,delay:500+((i*97)%(n*step)),iterations:1,easing:'ease-in'}); }
+  const scoop=O(g,X+60,Y-330); shp(scoop,'M-70 -10C-70 40 -30 54 0 54C30 54 70 40 70 -10Z','#efe3c4',{sh:'#d9c79f',dx:-6,dy:-6}); shp(scoop,ell(0,-10,70,14,.5,51),list[0],{sw:3});
+  A(scoop,[{transform:'translate(-120px,0px) rotate(0deg)',opacity:0},{transform:'translate(-60px,0px) rotate(28deg)',opacity:1,offset:.1},{transform:'translate(60px,0px) rotate(28deg)',offset:.85},{transform:'translate(80px,-30px) rotate(0deg)',opacity:0}],{duration:500+n*step,delay:300,easing:'ease-in-out'});
+  const end=600+n*step;
+  if(o.flat){ const sp=O(g,X,Y-200); shp(sp,rp([[-12,-70],[12,-70],[12,-10],[-12,-10]],5),WOOD2,{sw:3.4}); shp(sp,rp([[-70,-12],[70,-12],[70,6],[-70,6]],5),WOOD,{sw:3.4});
+    A(sp,[{transform:'translate(-120px,0px)',opacity:0},{transform:'translate(-110px,0px)',opacity:1,offset:.15},{transform:'translate(110px,0px)',opacity:1,offset:.85},{transform:'translate(120px,-30px)',opacity:0}],{duration:1100,delay:end}); return end+1200; }
+  return end+300; };
+
+/* 빻기: 불린 쌀을 절구에 넣고 절굿공이로 찧어 가루로 */
+SC.mill=(g,L)=>{ const X=510, Y=520; gs(g,X,Y+6,150,15);
+  const m=G(g,X,Y);
+  shp(m,'M-132 -190C-120 -120 -70 -100 -74 -60C-76 -36 -112 -18 -114 0L114 0C112 -18 76 -36 74 -60C70 -100 120 -120 132 -190Z',WOOD,{sh:WOOD2,dx:-12,dy:-8});
+  line(m,'M-96 -110Q0 -98 96 -110',darker(WOOD,.25),3); line(m,'M-80 -30Q0 -22 80 -30',darker(WOOD,.25),3);
+  shp(m,ell(0,-190,132,26,.5,61),lighter(WOOD,.15),{sw:4}); shp(m,ell(0,-188,108,17,.4,62),darker(WOOD2,.25),{sw:3});
+  const rice=E('g',{},m); shp(rice,ell(0,-186,92,11,.3,63),'#f1ead8',{nostroke:1}); for(let i=0;i<22;i++){ const x=-80+((i*37)%160), y=-191+((i*13)%10); E('ellipse',{cx:x,cy:y,rx:5.5,ry:3,fill:'#fffaf0',stroke:'#c9b993','stroke-width':1.6,transform:`rotate(${i*33} ${x} ${y})`},rice); }
+  const flour=E('g',{},m); shp(flour,ell(0,-187,94,12,.3,64),FLOUR,{nostroke:1}); A(flour,[{opacity:0},{opacity:0,offset:.3},{opacity:1}],{duration:3000}); A(rice,[{opacity:1},{opacity:1,offset:.5},{opacity:0}],{duration:3000,fill:'forwards'});
+  const pe=O(g,X,Y-190); shp(pe,sq(0,-225,28,340,8,.6),WOOD,{sh:WOOD2,dx:-4,dy:0}); shp(pe,sq(0,-40,46,92,6,.8),WOOD2,{sh:darker(WOOD2,.2),dx:-6,dy:-6}); shp(pe,sq(0,-390,42,70,6,.8),WOOD2,{sh:darker(WOOD2,.2),dx:-6,dy:-6});
+  const hd=G(pe,26,-220); E('g',{transform:'rotate(-90) scale(.8)'},hd); hand(hd.lastChild);
+  A(pe,[{transform:'translateY(-150px)'},{transform:'translateY(-150px)',offset:.15},{transform:'translateY(0px)',offset:.48,easing:'ease-in'},{transform:'translateY(-150px)',offset:1}],{duration:1000,iterations:3,easing:'ease-out'});
+  for(let i=0;i<3;i++) [-1,1].forEach(s=>{ const c=O(g,X+s*70,Y-206); shp(c,ell(0,0,22,15,.6),'#fff7e4',{sw:3}); A(c,[{transform:'translate(0px,0px) scale(.3)',opacity:0},{transform:`translate(${s*16}px,-10px) scale(1)`,opacity:1,offset:.3},{transform:`translate(${s*44}px,-40px) scale(1.2)`,opacity:0}],{duration:600,delay:i*1000+470}); });
+  return 3200; };
+
+/* 소금물·설탕 고루 섞기: 가루에 뿌리고 두 손으로 비벼 섞음 */
+SC.sprinkle=(g,L,o)=>{ const B=bowl(g,510,400,1,c=>{ shp(c,ell(0,0,128,16,.8,71),FLOUR,{nostroke:1}); pile(c,FLOUR,0,108,30,'#e8dcbd'); });
+  const sp=O(g,700,170); shp(sp,'M-56 -8C-56 34 -24 46 0 46C24 46 56 34 56 -8Z','#f8f0df',{sh:'#e5d6b6',dx:-6,dy:-6}); shp(sp,ell(0,-8,56,11,.4,72),o.sugar?'#fffdf6':WATER,{sw:3});
+  A(sp,[{transform:'translate(60px,-40px) rotate(0deg)',opacity:0},{transform:'translate(0px,0px) rotate(-30deg)',opacity:1,offset:.2},{transform:'translate(-60px,0px) rotate(-30deg)',offset:.8},{transform:'translate(-80px,-40px) rotate(0deg)',opacity:0}],{duration:1500});
+  for(let i=0;i<16;i++){ const dl=300+(i*61)%880, lx=700-52-60*(dl-300)/900+((i*7)%9-4); const c=O(g,lx,192); if(o.sugar) E('rect',{x:-3.5,y:-3.5,width:7,height:7,fill:'#ffffff',stroke:'#b9a985','stroke-width':1.6,transform:`rotate(${i*25})`},c); else shp(c,'M0 -8Q7 2 0 8Q-7 2 0 -8Z',WATER,{sw:2});
+    A(c,[{transform:'translateY(0px)',opacity:0},{opacity:1,offset:.1},{transform:'translateY(176px)',opacity:1,offset:.92},{transform:'translateY(180px)',opacity:0}],{duration:620,delay:dl,easing:'ease-in'}); }
+  const hs=[-1,1].map(s=>{ const h=O(g,510+s*70,300); const q=E('g',{transform:'rotate(180) scale(.8)'},h); hand(q); return [s,h]; });
+  hs.forEach(([s,h])=>A(h,[{opacity:0,transform:'translate(0px,-60px)'},{opacity:0,transform:'translate(0px,-60px)',offset:.38},{opacity:1,transform:`translate(${s*-14}px,0px)`,offset:.5},{transform:`translate(${s*18}px,6px)`,offset:.62},{transform:`translate(${s*-14}px,0px)`,offset:.74},{transform:`translate(${s*18}px,6px)`,offset:.86},{opacity:1,transform:'translate(0px,0px)',offset:.94},{opacity:0,transform:'translate(0px,-40px)'}],{duration:3600}));
+  for(let i=0;i<10;i++){ const c=O(g,470+(i*17)%80,330); dot(c,0,0,3.5,FLOUR,'#bba577'); const end=`translate(${(i%2?1:-1)*20}px,56px)`; A(c,[{transform:'translate(0px,0px)',opacity:0},{transform:'translate(0px,0px)',opacity:0,offset:.5},{opacity:1,offset:.55},{transform:end,opacity:0,offset:.75},{transform:end,opacity:0}],{duration:3600,delay:(i*120)%600}); }  // 섞이며 반죽 속으로 떨어진 가루가 다시 떠오르지 않게 끝 상태 고정
+  return 3600; };
+
+/* 팥 으깨기: 삶은 팥을 방망이로 눌러 으깨 고물로 */
+SC.mash=(g,L)=>{ const fill=L.fill||'#7b2f2a';
+  bowl(g,510,400,1,c=>{ const beans=E('g',{},c); shp(beans,ell(0,0,128,16,.8,81),darker(fill,.1),{nostroke:1}); for(let i=0;i<26;i++){ const x=-112+((i*41)%224), y=-10+((i*17)%18); shp(beans,ell(x,y,13,8.5,.3,90+i),'#8a2f2c',{sw:2.4}); }
+    const paste=E('g',{},c); shp(paste,ell(0,0,128,16,.8,82),'#7b3a32',{nostroke:1}); pile(paste,'#7b3a32',0,110,26,'#6a2f28'); for(let i=0;i<40;i++) dot(paste,-100+((i*29)%200),-18+((i*11)%22),2.4,i%2?'#a2564a':'#5e2621');
+    A(beans,[{opacity:1},{opacity:1,offset:.3},{opacity:0}],{duration:3000,fill:'forwards'}); A(paste,[{opacity:0},{opacity:0,offset:.3},{opacity:1}],{duration:3000,fill:'forwards'}); });
+  const ms=O(g,510,180); shp(ms,sq(0,-60,26,200,8,.6),WOOD,{sh:WOOD2,dx:-4,dy:0}); shp(ms,sq(0,60,58,50,5,.8),WOOD2,{sh:darker(WOOD2,.2),dx:-6,dy:-6});
+  A(ms,[{transform:'translateY(-40px)'},{transform:'translateY(150px)',offset:.45,easing:'ease-in'},{transform:'translateY(140px)',offset:.6},{transform:'translateY(-40px)'}],{duration:1000,iterations:3});
+  return 3200; };
+
+/* 떡 치기: 안반 위 떡을 떡메로 내려치고, 떡메를 들어 올린 사이에 물 묻힌 손으로 떡을 접어 뒤집음.
+   떡메·떡·손·'쿵!'을 하나의 시간축(tw)으로 움직여 타이밍이 어긋나지 않게 함 */
+SC.pound=(g,L,o)=>{ const X=510, Y=470;
+  gs(g,X,Y+86,320,18);
+  const an=G(g,X,Y); [-230,190].forEach(x=>shp(an,rp([[x,26],[x+40,26],[x+40,86],[x,86]],6),WOOD2,{sh:darker(WOOD2,.2),dx:-6,dy:-6}));
+  shp(an,rp([[-300,0],[300,0],[300,36],[-300,36]],10),WOOD2,{sh:darker(WOOD2,.18),dx:-7,dy:-7});
+  shp(an,rp([[-292,-18],[292,-18],[300,4],[-300,4]],10),WOOD,{sh:darker(WOOD,.1),dx:-6,dy:-5});
+  for(let i=0;i<4;i++) line(an,wl(-250+i*140,-8,-200+i*140,-6,1.4),darker(WOOD,.25),2.6);
+  const bw=G(g,X-250,Y-28); shp(bw,'M-46 -10C-46 24 -24 32 0 32C24 32 46 24 46 -10Z','#f8f0df',{sh:'#e5d6b6',dx:-5,dy:-5}); shp(bw,ell(0,-10,46,9,.4,101),WATER,{sw:3});
+  const seed=21, c0=lighter(L.dough,.55), DT=Y-18;   // DT: 안반 윗면(떡 바닥)
+  const dg=G(g,X,DT), dsh=E('path',Object.assign({fill:darker(L.dough,.15)},STK),dg), dtp=E('path',Object.assign({fill:L.dough},STK),dg), dhi=line(dg,'',lighter(L.dough,.7),4.5);
+  const H0=78;
+  const draw=(sq,k)=>{ const w=124*(1+.26*sq), h=H0*(1-.42*sq); const col=o.tint?mix(c0,L.dough,Math.min(1,k*1.4)):L.dough; dtp.setAttribute('fill',col); dsh.setAttribute('fill',darker(col,.15));
+    dtp.setAttribute('d',domeD(w,h,seed)); dsh.setAttribute('d',domeD(w,h,seed)); dsh.setAttribute('transform','translate(0,5)'); dhi.setAttribute('d',`M${f1(-w*.6)} ${f1(-h*.45)}Q${f1(-w*.38)} ${f1(-h*.82)} ${f1(-w*.1)} ${f1(-h*.9)}`); };
+  /* 떡메: 통나무 메(세로) 옆구리에 자루가 가로로 박힘. 축(손)은 오른쪽, 내려칠 때 자루가 수평이 되어 메의 끝면이 떡 위에 평평하게 닿음 */
+  const R=380, hit=DT-H0*(1-.42)-2, PY=hit-85;            // 메 밑면이 눌린 떡 꼭대기에 딱 닿는 높이
+  const mal=G(g,0,0);
+  shp(mal,sq(-R/2+10,0,R-20,24,8,.6),WOOD,{sh:WOOD2,dx:-4,dy:0});
+  shp(mal,rp([[-R-46,-85],[-R+46,-85],[-R+46,85],[-R-46,85]],14),WOOD2,{sh:darker(WOOD2,.2),dx:-8,dy:-8});
+  shp(mal,ell(-R,-85,46,11,.4,102),lighter(WOOD2,.25),{sw:3.4}); line(mal,`M${-R-34} -40H${-R+34}`,darker(WOOD2,.35),3); line(mal,`M${-R-34} 40H${-R+34}`,darker(WOOD2,.35),3);
+  [[-40,0],[-118,0]].forEach(([x])=>{ const h=E('g',{transform:`translate(${x},4) rotate(-90) scale(.72)`},mal); hand(h); });
+  /* 물 묻힌 손 */
+  const hd=G(g,0,0); const hq=E('g',{transform:'rotate(64) scale(.9)'},hd); hand(hq);
+  const drops=G(g,0,0); [[-14,-30],[6,-44],[22,-26]].forEach(([a,b])=>shp(drops,'M0 -8Q6 2 0 7Q-6 2 0 -8Z',WATER,{sw:2}).setAttribute('transform',`translate(${a},${b})`));
+  /* 쿵! 과 튀는 떡 부스러기 */
+  const bang=[-1,1].map(sd=>{ const w=G(g,0,0); txt(w,0,0,'쿵!',62,'#ffe9a6',10,sd*9); return w; });
+  const puffs=[-1,1].map(sd=>{ const c=G(g,0,0); shp(c,ell(0,0,24,15,.6,103),'#fff7e4',{sw:3}); return c; });
+  const P=1150, N=3, C0=.42, T=P*N;
+  const eo=t=>1-Math.pow(1-t,3), ei=t=>t*t*t;
+  tw(T,0,k=>{ const t=k*T, cyc=t/P+C0, c=cyc%1, n=Math.floor(cyc-.8);   // c=.8 에 내려침
+    let a; if(c<.1) a=0; else if(c<.48) a=40*eo((c-.1)/.38); else if(c<.6) a=40; else if(c<.8) a=40*(1-ei((c-.6)/.2)); else a=0;
+    mal.setAttribute('transform',`translate(${X+R},${PY}) rotate(${f1(a)})`);
+    const u=(c-.8+1)%1;                                   // 내려친 뒤 흐른 시간(주기 비율)
+    const hitOn=cyc>=.8;
+    let sq=0; if(hitOn){ if(u<.03) sq=u/.03; else if(u<.22) sq=1; else if(u<.5) sq=1-(u-.22)/.28; }
+    let fold=0; if(u>.62&&u<.84) fold=Math.sin((u-.62)/.22*Math.PI);    // 손으로 누르며 접는 동안 살짝 눌림
+    draw(Math.max(sq,fold*.25),k);
+    const hv=(u>.56&&u<.9)?Math.sin((u-.56)/.34*Math.PI):0;              // 떡메가 위에 있을 때만 손이 들어옴
+    hd.setAttribute('transform',`translate(${f1(X-120-170*(1-hv))},${f1(DT-60-fold*10)})`); hd.style.opacity=hv>.05?1:0;
+    drops.setAttribute('transform',`translate(${f1(X-150-170*(1-hv))},${f1(DT-120)})`); drops.style.opacity=hv>.3?hv:0;
+    const side=n%2?-1:1, bv=hitOn&&u<.3?u/.3:1;
+    bang.forEach((w,i)=>{ const on=hitOn&&u<.3&&(i===(side>0?1:0)); w.style.opacity=on?(bv<.15?bv/.15:1-Math.max(0,(bv-.6)/.4)):0;
+      w.setAttribute('transform',`translate(${X+(i?1:-1)*240},${f1(DT-235-bv*20)}) scale(${f1(on?Math.min(1.1,.4+bv*3):1)})`); });
+    puffs.forEach((pf,i)=>{ const on=hitOn&&u<.22, pv=u/.22, sd=i?1:-1; pf.style.opacity=on?1-pv:0; pf.setAttribute('transform',`translate(${f1(X+sd*(140+pv*40))},${f1(DT-20-pv*34)}) scale(${f1(.5+pv*.7)})`); }); });
+  return T+100; };
+
+/* 익반죽: 가루에 끓는 물(또는 막걸리)을 부어 손으로 치대어 한 덩이로 */
+function pourer(g,o){ if(o.makgeolli){ const b=O(g,692,140); shp(b,rp([[-44,-60],[44,-60],[44,80],[-44,80]],16),'#eef1ea',{sh:'#cfd6c9',dx:-7,dy:-7}); shp(b,rp([[-18,-110],[18,-110],[18,-58],[-18,-58]],6),'#eef1ea',{sw:3.4}); shp(b,rp([[-20,-124],[20,-124],[20,-106],[-20,-106]],5),'#3f7a4a',{sw:3}); shp(b,rp([[-44,-6],[44,-6],[44,40],[-44,40]],3),'#3f7a4a',{sw:3}); txt(b,0,25,'탁주',24,'#f6f0de',0);
+    return {k:b,col:'#f4f1e6',x:700,y:110}; }
+  const k=kettle(g,722); return {k,col:WATER}; }
+SC.knead=(g,L,o)=>{ const X=510, Y=392;
+  bowl(g,X,Y,1,c=>{ const pw=E('g',{},c); shp(pw,ell(0,0,128,16,.8,111),FLOUR,{nostroke:1}); pile(pw,FLOUR,0,110,34,'#e8dcbd'); A(pw,[{opacity:1},{opacity:1,offset:.42},{opacity:0}],{duration:3800,fill:'forwards'}); });
+  const P=pourer(g,o); A(P.k,[{transform:'rotate(0deg)',opacity:0},{transform:'rotate(-34deg)',opacity:1,offset:.15},{transform:'rotate(-34deg)',offset:.8},{transform:'rotate(0deg)',opacity:0}],{duration:1600});
+  const w=O(g,o.makgeolli?623:611,o.makgeolli?38:187); E('rect',{x:-6,y:0,width:12,height:o.makgeolli?348:196,rx:6,fill:P.col,stroke:INK,'stroke-width':2.6},w); A(w,[{transform:'scaleY(0)',opacity:0},{transform:'scaleY(1)',opacity:1,offset:.2},{transform:'scaleY(1)',opacity:1,offset:.8},{transform:'scaleY(0)',opacity:0}],{duration:1600});
+  if(!o.makgeolli) wisps(g,X,Y-80,2,70,'#e0d0ad');
+  const dg=G(g,X,Y-8); const up=ballM(dg,L.dough,113); dg.style.opacity=0;
+  const hd=G(g,0,0); const hq=E('g',{transform:'rotate(180) scale(.92)'},hd); hand(hq); hd.style.opacity=0;
+  tw(3800,0,k=>{ if(k<.38){ dg.style.opacity=0; hd.style.opacity=0; return; }
+    const q=(k-.38)/.62, form=Math.min(1,q*2.2), pr=Math.max(0,Math.sin(q*Math.PI*5)), rx=lerp(70,104,form)*(1+.14*pr), ry=lerp(26,54,form)*(1-.2*pr);
+    dg.style.opacity=Math.min(1,q*4); up(rx,ry,0,-ry*.5);
+    hd.style.opacity=Math.min(1,q*4); hd.setAttribute('transform',`translate(${X+10*Math.sin(q*Math.PI*2.5)},${Y-ry*1.1-62+pr*10-(1-pr)*24})`); });
+  return 3900; };
+
+/* 가래 비비기: 친 떡을 안반에 놓고 두 손바닥으로 굴려 길고 둥글게 */
+SC.rope=(g,L)=>{ board(g,500,720); const seed=121;
+  const rg=G(g,510,466), rs=E('path',Object.assign({fill:darker(L.dough,.16)},STK),rg), rt=E('path',Object.assign({fill:L.dough},STK),rg), rh=line(rg,'',lighter(L.dough,.75),5), rl=line(rg,'',darker(L.dough,.12),3);
+  const hs=[-1,1].map(s=>{ const h=G(g,0,0); const q=E('g',{transform:'rotate(180) scale(.82)'},h); hand(q); return [s,h]; });
+  tw(3200,0,k=>{ const e=ease(k), Lh=120+190*e, R=46-18*e, roll=Math.sin(k*Math.PI*8)*16;
+    const cap=(dy)=>`M${f1(-Lh+R)} ${f1(-2*R+dy)}H${f1(Lh-R)}A${f1(R)} ${f1(R)} 0 0 1 ${f1(Lh-R)} ${f1(dy)}H${f1(-Lh+R)}A${f1(R)} ${f1(R)} 0 0 1 ${f1(-Lh+R)} ${f1(-2*R+dy)}Z`;
+    rt.setAttribute('d',cap(0)); rs.setAttribute('d',cap(5));
+    const hy=-R-R*.45+Math.sin(k*Math.PI*8)*R*.25; rh.setAttribute('d',`M${f1(-Lh+R)} ${f1(hy)}H${f1(Lh-R)}`); rl.setAttribute('d',`M${f1(-Lh+R)} ${f1(-R*.5-Math.sin(k*Math.PI*8)*R*.25)}H${f1(Lh-R)}`);
+    hs.forEach(([s,h])=>h.setAttribute('transform',`translate(${510+s*Lh*.5+roll},${466-2*R-44})`)); });
+  return 3300; };
+
+/* 송편 빚기: 동글게 떼어 엄지로 우묵하게 파고, 소를 넣고 오므려 반달 모양으로 */
+SC.pinch=(g,L)=>{ const X=510, Y=420; gs(g,X,Y+70,170,18);
+  const bg=G(g,X,Y); const up=ballM(bg,L.dough,131);
+  const well=E('path',{fill:darker(L.dough,.2),stroke:INK,'stroke-width':3},bg);
+  const fi=O(g,X,Y-36); ball(fi,0,0,22,L.fill||'#6b3a2c'); fi.style.opacity=0;
+  const th=G(g,0,0); shp(th,sq(0,0,46,96,6,.6),SKIN,{sh:SKIN2,dx:-5,dy:-5}); shp(th,ell(0,-34,16,12,.4),lighter(SKIN,.3),{sw:2.4}); th.style.opacity=0;
+  const cr=G(g,X,Y+46); cr.style.opacity=0;
+  shp(cr,'M-136 0L-136 14Q0 40 136 14L136 0Z',darker(L.dough,.16));
+  shp(cr,'M-136 0A136 118 0 0 1 136 0Q0 22 -136 0Z',L.dough,{sh:darker(L.dough,.09),dx:-9,dy:-7});
+  const ridge=E('g',{},cr); line(ridge,'M-124 -10A124 106 0 0 1 124 -10',darker(L.dough,.28),4); for(let i=1;i<12;i++){ const a=Math.PI*i/12; line(ridge,`M${-Math.cos(a)*124} ${-10-Math.sin(a)*106}l${-Math.cos(a)*-10} ${Math.sin(a)*10}`,darker(L.dough,.3),3); }
+  hl(cr,'M-90 -30Q-66 -84 -14 -96',lighter(L.dough,.7));
+  const hs=[-1,1].map(s=>{ const h=G(g,0,0); const q=E('g',{transform:`rotate(${s*-70}) scale(.86)`},h); hand(q); h.style.opacity=0; return [s,h]; });
+  tw(3800,0,k=>{
+    const b=Math.min(1,k/.12); up(96*b,90*b,0,0);
+    const wv=Math.max(0,Math.min(1,(k-.18)/.22)), sink=Math.max(0,Math.min(1,(k-.56)/.06)); well.setAttribute('d',wv>0&&sink<1?ell(0,-34,58*wv*(1-.5*sink),20*wv*(1-sink),.4,132):'');
+    th.style.opacity=(k>.14&&k<.44)?1:0; th.setAttribute('transform',`translate(${X},${Y-130+Math.min(1,Math.max(0,(k-.14)/.12))*60})`);
+    const fv=Math.max(0,Math.min(1,(k-.44)/.12)); fi.style.opacity=(k>.44&&sink<1)?1-sink*sink:0; fi.setAttribute('transform',`translate(0,${-160*(1-fv)+8*sink}) scale(${1-.45*sink},${1-.85*sink})`);  // 구멍에 떨어진 소가 반죽 속으로 쏙 들어감
+    const m=Math.max(0,Math.min(1,(k-.6)/.1)); bg.style.opacity=1-m; cr.style.opacity=m;
+    ridge.style.opacity=Math.max(0,Math.min(1,(k-.8)/.1));
+    const hv=k>.62&&k<.95; hs.forEach(([s,h])=>{ h.style.opacity=hv?1:0; const sq2=Math.sin((k-.62)*Math.PI*9)*8; h.setAttribute('transform',`translate(${X+s*(176-sq2)},${Y-6})`); }); });
+  return 3900; };
+
+/* 개피떡 찍기: 소를 넣고 덮은 반죽을 종지(작은 그릇)로 눌러 반달 모양으로 찍어 냄 */
+SC.cupcut=(g,L)=>{ board(g,500,660); const X=510, Y=484;
+  const raw=G(g,X,Y); const pts=[]; for(let i=0;i<=14;i++){ const a=Math.PI*i/14; pts.push(`${f1(-Math.cos(a)*(176+nz(i,9)*20))} ${f1(-Math.sin(a)*(110+nz(i,5)*16))}`); }
+  shp(raw,`M${pts.join('L')}Q0 14 -176 0Z`,L.dough,{sh:darker(L.dough,.1),dx:-8,dy:-6}); shp(raw,'M-70 -10Q-60 -66 0 -70Q60 -66 70 -10Z',lighter(L.dough,.12),{sw:2.4});
+  const clean=G(g,X,Y); clean.style.opacity=0; shp(clean,'M-138 0L-138 12Q0 32 138 12L138 0Z',darker(L.dough,.16)); shp(clean,'M-138 0A138 108 0 0 1 138 0Q0 18 -138 0Z',L.dough,{sh:darker(L.dough,.08),dx:-8,dy:-6});
+  for(let i=1;i<16;i++){ const a=Math.PI*i/16; line(clean,`M${-Math.cos(a)*128} ${-Math.sin(a)*100}l${Math.cos(a)*-9} ${-Math.sin(a)*-9}`,darker(L.dough,.3),3); }
+  hl(clean,'M-80 -22Q-58 -74 -8 -86',lighter(L.dough,.7));
+  const scrap=O(g,X,Y); scrap.style.opacity=0; shp(scrap,`M${pts.join('L')}L138 0A138 108 0 0 0 -138 0Z`,lighter(L.dough,.05),{sw:3});
+  const cup=G(g,0,0); shp(cup,'M-188 0C-196 -190 196 -190 188 0Z','#f6efe0',{sh:'#e2d4b6',dx:-12,dy:-10}); shp(cup,rp([[-40,-150],[40,-150],[46,-176],[-46,-176]],8),'#efe5cf',{sw:4}); shp(cup,ell(0,0,190,26,.4,141),'#efe5cf',{sw:4}); E('path',{d:'M-170 -60Q0 -40 170 -60',fill:'none',stroke:'#5b7fa6','stroke-width':6,'stroke-linecap':'round'},cup);
+  tw(3400,0,k=>{ let y; if(k<.3) y=lerp(-300,0,ease(k/.3)); else if(k<.52) y=Math.sin((k-.3)/.22*Math.PI)*6; else if(k<.75) y=lerp(0,-320,ease((k-.52)/.23)); else y=-320;
+    cup.setAttribute('transform',`translate(${X},${Y+4+y})`); cup.style.opacity=k<.75?1:0;
+    const cut=k>.52; raw.style.opacity=cut?0:1; clean.style.opacity=cut?1:0;
+    const sv=Math.max(0,Math.min(1,(k-.6)/.3)); scrap.style.opacity=cut?1-sv:0; scrap.setAttribute('transform',`translate(${sv*120},${-sv*30})`); });
+  return 3500; };
+
+/* 구름떡 굳히기: 고물을 묻힌 떡 덩이를 틀에 켜켜이 눌러 담아 굳힘 */
+SC.mold=(g,L)=>{ const X=510, Y=470, cc=L.coat||'#4a3f3a'; gs(g,X,Y+52,250,18);
+  const bx=G(g,X,Y); shp(bx,rp([[-220,-140],[220,-140],[220,44],[-220,44]],10),WOOD,{sh:WOOD2,dx:-10,dy:-8});
+  const win='M-196 -118H196V22H-196Z'; const id='k'+(++CID); const cp=E('clipPath',{id},bx); E('path',{d:win},cp); E('path',{d:win,fill:darker(WOOD2,.25)},bx);
+  const inside=E('g',{'clip-path':`url(#${id})`},bx); const pack=O(inside,0,22);
+  E('path',{d:win,fill:'none',stroke:INK,'stroke-width':4},bx);
+  let n=0; for(let r=0;r<3;r++) for(let c=0;c<5;c++){ const x=-160+c*80+(r%2?30:0), y=-24-r*44; const l=O(pack,x,y);
+    shp(l,ell(0,0,50,28,3.2,150+n),cc,{sw:3}); line(l,`M-30 ${-4+(n%3)*3}Q-12 -18 4 -6T34 ${-2-(n%2)*6}`,L.dough,9); line(l,`M-22 12Q0 4 18 12`,L.dough,6); for(let k=0;k<12;k++) dot(l,-36+((k*29+n*7)%72),-18+((k*13+n*5)%34),1.8,lighter(cc,.45)); E('ellipse',{cx:(n%2?-14:12),cy:6,rx:7,ry:4.5,fill:(L.nuts||['#b7413a','#c9a15a','#7b8f4a'])[n%3],stroke:INK,'stroke-width':1.6},l);
+    A(l,[{transform:'translateY(-260px)',opacity:0},{transform:'translateY(0px)',opacity:1,offset:.7},{transform:'translateY(-6px)',offset:.85},{transform:'translateY(0px)'}],{duration:560,delay:120+n*140,easing:'ease-in'}); n++; }
+  const lid=O(g,X,Y-150); shp(lid,rp([[-200,-14],[200,-14],[200,14],[-200,14]],6),WOOD2,{sw:3.4}); shp(lid,rp([[-18,-60],[18,-60],[18,-14],[-18,-14]],6),WOOD2,{sw:3.4});
+  A(lid,[{transform:'translateY(-200px)',opacity:0},{transform:'translateY(-200px)',opacity:0,offset:.62},{transform:'translateY(0px)',opacity:1,offset:.8},{transform:'translateY(26px)',opacity:1,offset:.9},{transform:'translateY(26px)',opacity:1}],{duration:3600});
+  A(pack,[{transform:'scaleY(1)'},{transform:'scaleY(1)',offset:.8},{transform:'scaleY(.86)',offset:.9},{transform:'scaleY(.86)'}],{duration:3600});
+  return 3700; };
+
+/* 반죽 만들기(가루+재료를 주걱으로): 막걸리 반죽·나물 섞기 선택 */
+SC.mix=(g,L,o)=>{ const B=bowl(g,510,360,1,c=>{ shp(c,ell(0,0,128,16,.8),FLOUR,{sw:0,nostroke:1}); const dg=E('g',{},c); shp(dg,ell(0,0,128,16,.8),o.makgeolli?lighter(L.dough,.2):L.dough,{nostroke:1}); if(o.makgeolli) hl(dg,'M-80 -4Q-30 -12 20 -8','#ffffff'); A(dg,[{opacity:0},{opacity:1}],{duration:2800,delay:400});
+    const sw=E('g',{},c); line(sw,'M-96 -2Q-50 -14 0 -2T96 -2',darker(L.dough,.22),4); A(sw,[{transform:'scale(1,1)'},{transform:'scale(.7,1)'},{transform:'scale(1,1)'}],{duration:900,iterations:3}); });
+  if(o.bits||o.herb){ const cols=o.herb?['#55703a','#6d8a45','#4a6332']:(L.nuts||['#b7413a','#c9a15a','#7b8f4a']); for(let i=0;i<9;i++){ const b=O(B.c,0,0); if(o.herb) shp(b,`M${-90+i*22} ${(i%3-1)*5}l10 -8 8 10 -10 8Z`,cols[i%3],{sw:2.2}); else E('ellipse',{cx:-90+i*22,cy:(i%3-1)*5,rx:9,ry:6,fill:cols[i%3],stroke:INK,'stroke-width':2.2},b);
+    A(b,[{transform:'translate(0px,-150px)',opacity:0},{transform:'translate(0px,0px)',opacity:1,offset:.5},{transform:`rotate(${i%2?360:-360}deg)`}],{duration:2600,delay:i*160,easing:'ease-in'}); } }
+  const sp0=O(g,560,318), sp=E('g',{transform:'rotate(20)'},sp0); shp(sp,sq(0,-110,16,230,7,.6),WOOD,{sh:WOOD2,dx:-4,dy:0,sw:3.4}); shp(sp,ell(0,34,23,38,.7),WOOD2,{sw:3.4});
+  A(sp0,[{transform:'translate(0px,0px)'},{transform:'translate(-60px,16px)'},{transform:'translate(-120px,0px)'},{transform:'translate(-60px,-16px)'},{transform:'translate(0px,0px)'}],{duration:1000,iterations:3,easing:'linear'});
+  if(o.water||o.makgeolli){ const P=pourer(g,o); A(P.k,[{transform:'rotate(0deg)',opacity:0},{transform:'rotate(-34deg)',opacity:1,offset:.15},{transform:'rotate(-34deg)',offset:.8},{transform:'rotate(0deg)',opacity:0}],{duration:2800});
+    const w=O(g,o.makgeolli?623:611,o.makgeolli?38:187); E('rect',{x:-6,y:0,width:12,height:o.makgeolli?318:168,rx:6,fill:P.col,stroke:INK,'stroke-width':2.6},w); A(w,[{transform:'scaleY(0)',opacity:0},{transform:'scaleY(1)',opacity:1,offset:.2},{transform:'scaleY(1)',opacity:1,offset:.8},{transform:'scaleY(0)',opacity:0}],{duration:2800}); if(o.water) wisps(g,712,80,2,46); }
+  return 3200; };
+
+/* 증편: 발효된 반죽을 증편틀(작은 틀)에 부은 뒤 고명(대추·석이·흑임자)을 얹음 */
+SC.pour=(g,L,o)=>{ const X=510, Y=470; gs(g,X,Y+58,290,18);
+  const tr=G(g,X,Y); shp(tr,rp([[-270,-70],[270,-70],[284,40],[-284,40]],14),STEEL2,{sh:darker(STEEL2,.14),dx:-8,dy:-8});
+  const cups=[]; [[-170,-26],[0,-26],[170,-26],[-170,14],[0,14],[170,14]].forEach(([x,y],i)=>{ const c=G(tr,x,y); shp(c,ell(0,0,62,20,.3,180+i),STEEL,{sw:3.4}); shp(c,ell(0,2,50,15,.3,190+i),'#8e9698',{sw:2.4});
+    const f=O(c,0,2); shp(f,ell(0,0,48,14,.3,200+i),L.dough,{sw:2.4}); hl(f,'M-28 -4Q-10 -9 10 -7','#ffffff'); cups.push(f); });
+  const order=[3,4,5,0,1,2], T=2400, each=T/6;
+  order.forEach((ci,j)=>A(cups[ci],[{transform:'scale(.1)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:each*.8,delay:200+j*each,easing:'ease-out'}));
+  const ld=O(g,0,0); shp(ld,rp([[20,-12],[220,-90],[228,-74],[30,6]],7),WOOD2,{sw:3.4}); shp(ld,'M-44 -10C-44 30 -20 40 0 40C20 40 44 30 44 -10Z',STEEL,{sh:STEEL2,dx:-5,dy:-5}); shp(ld,ell(0,-10,44,9,.3,210),L.dough,{sw:2.6});
+  const st=E('rect',{x:-44,y:-4,width:10,height:90,rx:5,fill:L.dough,stroke:INK,'stroke-width':2.4},ld);
+  const pos=[[-170,14],[0,14],[170,14],[-170,-26],[0,-26],[170,-26]];
+  const kf=[]; pos.forEach(([x,y],j)=>{ kf.push({transform:`translate(${X+x+40}px,${Y+y-110}px) rotate(0deg)`,offset:(j*each)/T}); kf.push({transform:`translate(${X+x+40}px,${Y+y-110}px) rotate(-24deg)`,offset:Math.min(1,(j*each+each*.6)/T)}); });
+  A(ld,kf.concat([{transform:`translate(${X+300}px,${Y-200}px) rotate(0deg)`,offset:1}]),{duration:T,delay:200,fill:'both'}); A(ld,[{opacity:1},{opacity:1,offset:.9},{opacity:0}],{duration:T+200,fill:'forwards'});
+  if(o.garnish){ cups.forEach((c,i)=>{ const gg=O(c,0,0); E('rect',{x:-16,y:-6,width:12,height:4,rx:2,fill:'#b33a2e',stroke:INK,'stroke-width':1.4,transform:'rotate(-20)'},gg); E('rect',{x:4,y:-4,width:12,height:4,rx:2,fill:'#b33a2e',stroke:INK,'stroke-width':1.4,transform:'rotate(25)'},gg); dot(gg,-2,4,3.4,'#2b2623'); dot(gg,14,-6,2.6,'#2b2623'); E('path',{d:'M-30 2l8 -3 6 4-8 3Z',fill:'#3a3532'},gg);
+    A(gg,[{transform:'translateY(-80px)',opacity:0},{transform:'translateY(0px)',opacity:1}],{duration:400,delay:T+500+i*180,easing:'ease-in'}); }); return T+1900; }
+  return T+600; };
+
+/* ───── 플레이어 ───── */
+let svg=null, token=0, timer=0;
+function ensure(host){ if(!svg||svg.parentNode!==host){ host.innerHTML=''; svg=E('svg',{viewBox:'0 0 1020 640',width:'100%',height:'100%','font-family':'inherit'},host); svg.style.display='block';
+  E('rect',{width:1020,height:640,fill:'#f8eed8'},svg);
+  for(let i=0;i<90;i++) E('circle',{cx:f1((nz(i,3)+.5)*1020),cy:f1((nz(i,8)+.5)*420),r:1.4+((i*7)%3)*.5,fill:'#eedfba'},svg);
+  const top='M0 432Q130 424 260 432T520 428T780 432T1020 428';
+  E('path',{d:top+'V640H0Z',fill:'#ecd3a0'},svg);
+  for(let i=0;i<5;i++){ line(svg,wl(30+i*40,470+i*34,990-i*30,470+i*34+(i%2?3:-3),3),'#dcbb84',3); }
+  line(svg,top,INK,4);
+  svg.layer=E('g',{},svg); } return svg; }
+function run(host,t,spec,onDone){ const my=++token; clearTimeout(timer); killTW(host); ensure(host); const L=Object.assign({},LOOK[t.no]); const list=norm(spec); let i=0;
+  const next=()=>{ if(my!==token) return; CURH=host; killTW(host); const [name,o]=list[i]; const old=svg.layer; const ng=E('g',{},svg); svg.layer=ng; const opt=Object.assign({plate:t.plate,name:t.name},o); SALT=1;
+    const dur=SC[name](ng,L,opt); if(i>0){ A(ng,[{opacity:0},{opacity:1}],{duration:350}); A(old,[{opacity:1},{opacity:0}],{duration:350}).onfinish=()=>old.remove(); } else { [...svg.children].forEach(x=>{ if(x!==ng&&x.tagName==='g') x.remove(); }); A(ng,[{opacity:0},{opacity:1}],{duration:300}); }
+    i++; if(i<list.length) timer=setTimeout(next,Math.min(dur,3000)); else if(onDone) timer=setTimeout(()=>onDone(my),dur); };
+  next(); }
+return {run,PLAN,SC,LOOK,stop(){ token++; clearTimeout(timer); killTW(); }};
+})();
+
+function openMake(no){
+  const t=byNo(no); S.cur=no; mStep=0;
+  $('#mTabs').innerHTML=METHODS.map(([k,l])=>`<button class="mt ${k===t.method?'on':''}" data-k="${k}">${l}<svg class="brush" viewBox="872.8 152.9 140.3 10.4" preserveAspectRatio="none"><path d="${BRUSH_TAB}"/></svg></button>`).join('');
+  $('#mTabs').querySelectorAll('.mt').forEach(b=>b.onclick=()=>{ if(b.dataset.k!==t.method){ const f=T.find(x=>x.method===b.dataset.k); openMake(f.no); } });
+  $('#mName').textContent=t.name+' 만들기';
+  $('#mBack').textContent=t.name+' 상세로 돌아가기';
+  const ol=$('#mSteps'); ol.innerHTML=t.steps.map((s,i)=>`<li data-i="${i}"><b>${i+1}.</b><span>${s}</span></li>`).join('');
+  [...ol.children].forEach((li,i)=>{ setTimeout(()=>li.classList.add('in'),140*i+250); li.onclick=()=>playStep(i); });
+  MK.stop(); $('#mFrame').innerHTML=''; setView('make'); clearTimeout(openMake._t); openMake._t=setTimeout(()=>playStep(0),650);
+}
+let mStep=0;
+function playStep(i){ const t=byNo(S.cur); if(!t||S.view!=='make') return; clearTimeout(openMake._t); mStep=i; const n=t.steps.length;
+  [...$('#mSteps').children].forEach((li,k)=>li.classList.toggle('cur',k===i));
+  $('#mProg').innerHTML=`<b>${i+1}</b> / ${n}`;
+  const last=i>=n-1; $('#mNext').textContent=last?'처음부터 다시 ↺':'다음 단계 ▸';
+  const spec=(MK.PLAN[t.no]||[])[i]||['done']; MK.run($('#mFrame'),t,spec);
+}
+$('#mNext').onclick=()=>{ const t=byNo(S.cur); playStep(mStep>=t.steps.length-1?0:mStep+1); };
+$('#mFrame').onclick=()=>playStep(mStep);
+$('#mBack').onclick=()=>openDetail(S.cur);
+addEventListener('keydown',e=>{
+  if(e.key==='Escape'){ if(S.view==='make') openDetail(S.cur); else if(S.view==='detail') goBack(); }
+  if(S.view==='desk'){ if(e.key==='ArrowLeft'&&S.page>0){S.page--;renderDesk();} if(e.key==='ArrowRight'&&!$('#next').disabled){S.page++;renderDesk();} }
+});
+
+/* 시작 */
+tabsEl.classList.remove('closed'); setView('map'); buildTabs(); renderMap();
+/* 로고 = 홈 버튼: 처음 화면(지역별 · 전국)으로 */
+['mousedown','dragstart','selectstart'].forEach(ev=>$('#home').addEventListener(ev,e=>{ e.preventDefault(); }));
+$('#home').addEventListener('click',()=>{ window.getSelection&&getSelection().removeAllRanges();
+  if(typeof MK!=='undefined'&&MK.stop) MK.stop(); clearTimeout(openMake._t);
+  S.nav=1; S.region='전국'; S.rpage=0; S.page=0; S.back=null;
+  tabsEl.classList.remove('closed'); setView('map'); buildTabs(); renderMap();
+});
+</script>
+</body>
+</html>
